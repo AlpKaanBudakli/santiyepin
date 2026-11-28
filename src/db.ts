@@ -1,0 +1,411 @@
+import Dexie, { type Table } from 'dexie'
+import { nowIso, todayStr, uid } from './util'
+
+/* Tablo alanları, Supabase SQL şemasıyla aynı adlardadır (senkron kolay olsun diye). */
+
+export type PinStatus = 'kirmizi' | 'sari' | 'yesil'
+export type CheckStatus = 'beklemede' | 'devam' | 'onaylandi'
+export type AnswerType = 'yuzde' | 'sayi' | 'evet_hayir' | 'metin'
+
+interface Base {
+  id: string
+  owner_id: string
+  created_at: string
+  updated_at: string
+  deleted_at: string | null
+}
+
+export interface Unit extends Base {
+  parent_id: string | null
+  unit_type: string
+  name: string
+  sort_order: number
+}
+export interface Sheet extends Base {
+  unit_id: string
+  code: string
+  title: string | null
+  revision: number
+  is_current: boolean
+  page_width: number
+  page_height: number
+  file_size_bytes: number
+  render_ms: number
+}
+export interface Pin extends Base {
+  sheet_id: string
+  pin_no: number
+  x: number
+  y: number
+  status: PinStatus
+  title: string | null
+  note: string | null
+  subcontractor_id: string | null
+  photo_ids: string[]
+}
+export interface Check extends Base {
+  unit_id: string
+  title: string
+  status: CheckStatus
+  approved_date: string | null
+  approver_note: string | null
+  requires_photo: boolean
+  sort_order: number
+}
+export interface LogRow extends Base {
+  unit_id: string | null
+  folder: string
+  title: string
+  answer_type: AnswerType
+  value_numeric: number | null
+  value_text: string | null
+  logged_on: string
+}
+export interface Sub extends Base {
+  name: string
+  trade: string | null
+  phone: string | null
+}
+export interface FileRow {
+  id: string
+  kind: 'pdf' | 'photo'
+  blob: Blob
+  created_at: string
+}
+export interface OutboxRow {
+  table: string
+  row_id: string
+  at: string
+}
+
+class SantiyeDB extends Dexie {
+  units!: Table<Unit, string>
+  sheets!: Table<Sheet, string>
+  pins!: Table<Pin, string>
+  checks!: Table<Check, string>
+  logs!: Table<LogRow, string>
+  subs!: Table<Sub, string>
+  files!: Table<FileRow, string>
+  outbox!: Table<OutboxRow, [string, string]>
+
+  constructor() {
+    super('santiyepin')
+    this.version(1).stores({
+      units: 'id,parent_id,deleted_at',
+      sheets: 'id,unit_id,deleted_at',
+      pins: 'id,sheet_id,deleted_at',
+      checks: 'id,unit_id,deleted_at',
+      logs: 'id,unit_id,deleted_at',
+      subs: 'id,deleted_at',
+      files: 'id,kind',
+      outbox: '[table+row_id],at',
+    })
+  }
+}
+
+export const db = new SantiyeDB()
+
+/** Giriş sistemi gelene kadar tüm kayıtlar bu sahibe yazılır. */
+export const LOCAL_OWNER = 'local'
+
+export const DEFAULT_CHECKS = [
+  'Mekanik Tesisat Basınç / Sızdırmazlık Testi',
+  'Yangın Sprinkler Sistemi Testi',
+  'Havalandırma / Kanalların Sızdırmazlık Testi',
+  'Asma Tavan Altı İmalat Teslimatı',
+  'Kat Kaba Temizlik ve Genel Teslimat',
+]
+
+export const DEFAULT_FOLDERS = ['Mekanik', 'İSG', 'Kalite', 'Karışık']
+export const UNIT_TYPES = ['Parsel', 'Blok', 'Kat', 'Aks', 'Zon', 'Daire']
+export const MAX_PDF_BYTES = 30 * 1024 * 1024
+
+type Named = 'units' | 'sheets' | 'pins' | 'checks' | 'logs' | 'subs'
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const tableOf = (n: Named): Table<any, string> => db[n] as Table<any, string>
+
+function mark(table: string, row_id: string) {
+  return db.outbox.put({ table, row_id, at: nowIso() })
+}
+
+function base(): Base {
+  const t = nowIso()
+  return { id: uid(), owner_id: LOCAL_OWNER, created_at: t, updated_at: t, deleted_at: null }
+}
+
+/** Bir satırı günceller, updated_at'i yeniler ve senkron kuyruğuna yazar. */
+export async function patch<T extends { id: string }>(name: Named, id: string, changes: Partial<T>) {
+  await tableOf(name).update(id, { ...changes, updated_at: nowIso() })
+  await mark(name, id)
+}
+
+export const alive = <T extends { deleted_at: string | null }>(r: T) => !r.deleted_at
+
+/* ---------- Birimler ---------- */
+
+export async function createUnit(parent_id: string | null, unit_type: string, name: string): Promise<Unit> {
+  const siblings = await db.units.filter((u) => u.parent_id === parent_id && !u.deleted_at).toArray()
+  const unit: Unit = {
+    ...base(),
+    parent_id,
+    unit_type: unit_type.trim() || 'Kat',
+    name: name.trim(),
+    sort_order: siblings.reduce((m, u) => Math.max(m, u.sort_order), 0) + 1,
+  }
+  await db.transaction('rw', db.units, db.checks, db.outbox, async () => {
+    await db.units.add(unit)
+    await mark('units', unit.id)
+    if (unit.unit_type.toLocaleLowerCase('tr') === 'kat') await addDefaultChecks(unit.id)
+  })
+  return unit
+}
+
+export async function addDefaultChecks(unit_id: string) {
+  const existing = await db.checks.where('unit_id').equals(unit_id).filter(alive).count()
+  const rows: Check[] = DEFAULT_CHECKS.map((title, i) => ({
+    ...base(),
+    unit_id,
+    title,
+    status: 'beklemede',
+    approved_date: null,
+    approver_note: null,
+    requires_photo: false,
+    sort_order: existing + i + 1,
+  }))
+  await db.checks.bulkAdd(rows)
+  for (const r of rows) await mark('checks', r.id)
+}
+
+export async function addCheck(unit_id: string, title: string) {
+  const siblings = await db.checks.where('unit_id').equals(unit_id).filter(alive).toArray()
+  const row: Check = {
+    ...base(),
+    unit_id,
+    title: title.trim(),
+    status: 'beklemede',
+    approved_date: null,
+    approver_note: null,
+    requires_photo: false,
+    sort_order: siblings.reduce((m, c) => Math.max(m, c.sort_order), 0) + 1,
+  }
+  await db.checks.add(row)
+  await mark('checks', row.id)
+}
+
+export async function setCheckStatus(c: Check, status: CheckStatus) {
+  const changes: Partial<Check> = { status }
+  if (status === 'onaylandi' && !c.approved_date) changes.approved_date = todayStr()
+  await patch<Check>('checks', c.id, changes)
+}
+
+/** Birimi ve altındaki her şeyi (alt birimler, paftalar, pimler, kontroller, loglar) siler (soft delete). */
+export async function deleteUnit(id: string) {
+  const all = await db.units.filter(alive).toArray()
+  const ids = new Set<string>([id])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const u of all) if (u.parent_id && ids.has(u.parent_id) && !ids.has(u.id)) (ids.add(u.id), (grew = true))
+  }
+  const list = [...ids]
+  const t = nowIso()
+  await db.transaction('rw', [db.units, db.sheets, db.pins, db.checks, db.logs, db.outbox], async () => {
+    const mk = async (name: Named, rows: { id: string }[]) => {
+      for (const r of rows) {
+        await tableOf(name).update(r.id, { deleted_at: t, updated_at: t })
+        await mark(name, r.id)
+      }
+    }
+    await mk('units', list.map((x) => ({ id: x })))
+    const sheets = await db.sheets.where('unit_id').anyOf(list).filter(alive).toArray()
+    await mk('sheets', sheets)
+    const pins = await db.pins.where('sheet_id').anyOf(sheets.map((s) => s.id)).filter(alive).toArray()
+    await mk('pins', pins)
+    await mk('checks', await db.checks.where('unit_id').anyOf(list).filter(alive).toArray())
+    await mk('logs', await db.logs.where('unit_id').anyOf(list).filter(alive).toArray())
+  })
+}
+
+export async function unitDeleteImpact(id: string) {
+  const all = await db.units.filter(alive).toArray()
+  const ids = new Set<string>([id])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const u of all) if (u.parent_id && ids.has(u.parent_id) && !ids.has(u.id)) (ids.add(u.id), (grew = true))
+  }
+  const list = [...ids]
+  const sheets = await db.sheets.where('unit_id').anyOf(list).filter(alive).toArray()
+  const pins = await db.pins.where('sheet_id').anyOf(sheets.map((s) => s.id)).filter(alive).count()
+  return { units: list.length - 1, sheets: sheets.length, pins }
+}
+
+/* ---------- Paftalar ---------- */
+
+export async function addSheet(
+  unit_id: string,
+  code: string,
+  blob: Blob,
+  info: { pageWidth: number; pageHeight: number; renderMs: number },
+): Promise<Sheet> {
+  const same = await db.sheets.where('unit_id').equals(unit_id).filter((s) => s.code === code).toArray()
+  const sheet: Sheet = {
+    ...base(),
+    unit_id,
+    code,
+    title: null,
+    revision: same.reduce((m, s) => Math.max(m, s.revision), 0) + 1,
+    is_current: true,
+    page_width: info.pageWidth,
+    page_height: info.pageHeight,
+    file_size_bytes: blob.size,
+    render_ms: info.renderMs,
+  }
+  await db.transaction('rw', db.sheets, db.files, db.outbox, async () => {
+    for (const s of same) {
+      if (s.is_current) {
+        await db.sheets.update(s.id, { is_current: false, updated_at: nowIso() })
+        await mark('sheets', s.id)
+      }
+    }
+    await db.sheets.add(sheet)
+    await db.files.put({ id: sheet.id, kind: 'pdf', blob, created_at: nowIso() })
+    await mark('sheets', sheet.id)
+  })
+  return sheet
+}
+
+export async function deleteSheet(id: string) {
+  const t = nowIso()
+  await db.transaction('rw', db.sheets, db.pins, db.outbox, async () => {
+    await db.sheets.update(id, { deleted_at: t, updated_at: t })
+    await mark('sheets', id)
+    const pins = await db.pins.where('sheet_id').equals(id).filter(alive).toArray()
+    for (const p of pins) {
+      await db.pins.update(p.id, { deleted_at: t, updated_at: t })
+      await mark('pins', p.id)
+    }
+  })
+}
+
+/* ---------- Pimler ---------- */
+
+export async function addPin(sheet_id: string, x: number, y: number): Promise<Pin> {
+  const all = await db.pins.where('sheet_id').equals(sheet_id).toArray()
+  const pin: Pin = {
+    ...base(),
+    sheet_id,
+    pin_no: all.reduce((m, p) => Math.max(m, p.pin_no), 0) + 1,
+    x: Math.min(1, Math.max(0, x)),
+    y: Math.min(1, Math.max(0, y)),
+    status: 'kirmizi',
+    title: null,
+    note: null,
+    subcontractor_id: null,
+    photo_ids: [],
+  }
+  await db.pins.add(pin)
+  await mark('pins', pin.id)
+  return pin
+}
+
+export async function deletePin(id: string) {
+  const t = nowIso()
+  await db.pins.update(id, { deleted_at: t, updated_at: t })
+  await mark('pins', id)
+}
+
+export async function addPinPhoto(pin: Pin, blob: Blob) {
+  const id = uid()
+  await db.files.put({ id, kind: 'photo', blob, created_at: nowIso() })
+  await patch<Pin>('pins', pin.id, { photo_ids: [...pin.photo_ids, id] })
+}
+
+export async function removePinPhoto(pin: Pin, photoId: string) {
+  await patch<Pin>('pins', pin.id, { photo_ids: pin.photo_ids.filter((x) => x !== photoId) })
+  await db.files.delete(photoId)
+}
+
+/* ---------- Taşeronlar ---------- */
+
+export async function addSub(name: string): Promise<Sub> {
+  const sub: Sub = { ...base(), name: name.trim(), trade: null, phone: null }
+  await db.subs.add(sub)
+  await mark('subs', sub.id)
+  return sub
+}
+
+/* ---------- Loglar ---------- */
+
+export async function addLog(
+  unit_id: string | null,
+  folder: string,
+  title: string,
+  answer_type: AnswerType,
+  value_numeric: number | null,
+  value_text: string | null,
+) {
+  const row: LogRow = {
+    ...base(),
+    unit_id,
+    folder: folder.trim() || 'Karışık',
+    title: title.trim(),
+    answer_type,
+    value_numeric,
+    value_text,
+    logged_on: todayStr(),
+  }
+  await db.logs.add(row)
+  await mark('logs', row.id)
+}
+
+export async function softDelete(name: Named, id: string) {
+  const t = nowIso()
+  await tableOf(name).update(id, { deleted_at: t, updated_at: t })
+  await mark(name, id)
+}
+
+/* ---------- Özet (kat panosu) ---------- */
+
+export interface UnitStats {
+  progress: number | null
+  checksTotal: number
+  checksDone: number
+  red: number
+  yellow: number
+  green: number
+  sheets: number
+}
+
+export async function unitStats(unit_id: string): Promise<UnitStats> {
+  const logs = await db.logs.where('unit_id').equals(unit_id).filter(alive).toArray()
+  const pct = logs.filter((l) => l.answer_type === 'yuzde' && l.value_numeric !== null).map((l) => l.value_numeric as number)
+  const checks = await db.checks.where('unit_id').equals(unit_id).filter(alive).toArray()
+  const sheets = await db.sheets.where('unit_id').equals(unit_id).filter((s) => !s.deleted_at && s.is_current).toArray()
+  const pins = await db.pins.where('sheet_id').anyOf(sheets.map((s) => s.id)).filter(alive).toArray()
+  return {
+    progress: pct.length ? Math.round((pct.reduce((a, b) => a + b, 0) / pct.length) * 10) / 10 : null,
+    checksTotal: checks.length,
+    checksDone: checks.filter((c) => c.status === 'onaylandi').length,
+    red: pins.filter((p) => p.status === 'kirmizi').length,
+    yellow: pins.filter((p) => p.status === 'sari').length,
+    green: pins.filter((p) => p.status === 'yesil').length,
+    sheets: sheets.length,
+  }
+}
+
+/* ---------- Yedek ---------- */
+
+export async function exportBackup(): Promise<Blob> {
+  const data = {
+    app: 'santiyepin',
+    exported_at: nowIso(),
+    units: await db.units.toArray(),
+    sheets: await db.sheets.toArray(),
+    pins: await db.pins.toArray(),
+    checks: await db.checks.toArray(),
+    logs: await db.logs.toArray(),
+    subs: await db.subs.toArray(),
+  }
+  return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+}
