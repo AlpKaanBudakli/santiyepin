@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { fetchPhoto } from './sync'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { addPinPhoto, addSub, alive, db, deletePin, patch, removePinPhoto, type Pin, type PinStatus } from './db'
 import { shrinkImage, trCompare, useObjectUrl } from './util'
@@ -9,8 +10,11 @@ const STATUS: { v: PinStatus; label: string }[] = [
   { v: 'yesil', label: 'Bitti' },
 ]
 
-function Photo({ id, onRemove }: { id: string; onRemove: () => void }) {
-  const row = useLiveQuery(() => db.files.get(id), [id])
+function Photo({ id, owner, onRemove }: { id: string; owner: string; onRemove: () => void }) {
+  const row = useLiveQuery(() => db.files.get(id).then((r) => r ?? null), [id])
+  useEffect(() => {
+    if (row === null) void fetchPhoto(id, owner)
+  }, [row, id, owner])
   const url = useObjectUrl(row?.blob)
   const [big, setBig] = useState(false)
   if (!url) return <div className="thumb" />
@@ -137,7 +141,7 @@ export function PinSheet({ pin, onClose }: { pin: Pin; onClose: () => void }) {
           Fotoğraflar
           <div className="thumbs">
             {pin.photo_ids.map((id) => (
-              <Photo key={id} id={id} onRemove={() => removePinPhoto(pin, id)} />
+              <Photo key={id} id={id} owner={pin.owner_id} onRemove={() => removePinPhoto(pin, id)} />
             ))}
             <button className="thumb add" disabled={busy} onClick={() => fileRef.current?.click()}>
               {busy ? '…' : '＋'}

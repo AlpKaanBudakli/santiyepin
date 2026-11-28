@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { db, type Pin, type Sheet } from './db'
 import { openPdfBlob, type PdfDoc } from './pdf'
+import { fetchSheetFile } from './sync'
 
 export interface ViewerHandle {
   focus: (x: number, y: number) => void
@@ -224,9 +225,13 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
     setStatus('loading')
     ;(async () => {
       try {
-        const row = await db.files.get(props.sheet.id)
-        if (!row) throw new Error('Pafta dosyası bu cihazda bulunamadı.')
-        const doc = await openPdfBlob(row.blob)
+        let blob = (await db.files.get(props.sheet.id))?.blob ?? null
+        if (!blob) {
+          setErrorText('')
+          blob = await fetchSheetFile(props.sheet)
+        }
+        if (!blob) throw new Error('Pafta bu cihazda yok ve buluttan indirilemedi. İnternete bağlanıp tekrar dene.')
+        const doc = await openPdfBlob(blob)
         if (cancelled) {
           void doc.destroy()
           return

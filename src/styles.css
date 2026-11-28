@@ -139,3 +139,10 @@ input, select, textarea {
 .inline-add .btn { flex-shrink: 0; }
 .field.no-margin { margin: 0; }
 .small-text { font-size: .88rem; margin: 0 0 6px; }
+
+.sync-badge { border: 1px solid #ffffff44; background: #ffffff14; color: #fff; border-radius: 999px; padding: 6px 10px; font: inherit; font-size: .82rem; white-space: nowrap; }
+.sync-badge.ok { border-color: #2f9e44; }
+.sync-badge.wait { border-color: var(--yellow); }
+.sync-badge.err { border-color: var(--red); background: var(--red); }
+.sync-badge.off { background: var(--accent); border-color: var(--accent); }
+.bottom-sheet { color: var(--ink); text-align: left; }

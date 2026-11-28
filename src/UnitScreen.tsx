@@ -28,6 +28,7 @@ import {
 } from './db'
 import { inspectPdf } from './pdf'
 import { fmtSize, trCompare } from './util'
+import { SyncBadge } from './Account'
 
 const NEXT_TYPE: Record<string, string> = { proje: 'Blok', parsel: 'Blok', blok: 'Kat', kat: 'Daire' }
 const CHECK_LABEL: Record<CheckStatus, string> = { beklemede: 'Beklemede', devam: 'Devam Ediyor', onaylandi: 'Onaylandı' }
@@ -589,6 +590,7 @@ export function UnitScreen({ unitId }: { unitId: string | null }) {
           <strong>{u ? u.name : 'ŞantiyePin'}</strong>
           <small>{u ? u.unit_type : 'Eksik takip ve kalite kontrol'}</small>
         </div>
+        <SyncBadge />
       </header>
       <main>
         {u && <Breadcrumb unit={u} />}

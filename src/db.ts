@@ -71,6 +71,8 @@ export interface FileRow {
   kind: 'pdf' | 'photo'
   blob: Blob
   created_at: string
+  /** Buluta yüklendi mi (ya da buluttan indirildi mi) */
+  uploaded?: boolean
 }
 export interface Setting {
   key: string
@@ -139,6 +141,7 @@ async function saveUnitTypes(list: string[]) {
     .map((t) => t.trim())
     .filter((t) => t && !seen.has(t.toLocaleLowerCase('tr')) && seen.add(t.toLocaleLowerCase('tr')))
   await db.settings.put({ key: 'unit_types', value: clean })
+  await mark('settings', 'unit_types')
 }
 
 export async function addUnitType(name: string) {
@@ -164,7 +167,9 @@ type Named = 'units' | 'sheets' | 'pins' | 'checks' | 'logs' | 'subs'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const tableOf = (n: Named): Table<any, string> => db[n] as Table<any, string>
 
-function mark(table: string, row_id: string) {
+/** Değişikliği gönderilecekler kuyruğuna yazar ve senkronu dürter. */
+export function mark(table: string, row_id: string) {
+  queueMicrotask(() => window.dispatchEvent(new Event('santiye:dirty')))
   return db.outbox.put({ table, row_id, at: nowIso() })
 }
 
