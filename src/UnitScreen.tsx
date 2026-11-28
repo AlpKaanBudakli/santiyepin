@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   DEFAULT_FOLDERS,
-  UNIT_TYPES,
+  PROJECT_TYPE,
+  addUnitType,
+  getUnitTypes,
+  removeUnitType,
+  renameUnitType,
   addCheck,
   addLog,
   addSheet,
@@ -25,7 +29,7 @@ import {
 import { inspectPdf } from './pdf'
 import { fmtSize, trCompare } from './util'
 
-const NEXT_TYPE: Record<string, string> = { parsel: 'Blok', blok: 'Kat', kat: 'Aks' }
+const NEXT_TYPE: Record<string, string> = { proje: 'Blok', parsel: 'Blok', blok: 'Kat', kat: 'Daire' }
 const CHECK_LABEL: Record<CheckStatus, string> = { beklemede: 'Beklemede', devam: 'Devam Ediyor', onaylandi: 'Onaylandı' }
 
 function Breadcrumb({ unit }: { unit: Unit }) {
@@ -82,20 +86,91 @@ function Stats({ unitId }: { unitId: string }) {
   )
 }
 
+function TypeManager({ onClose }: { onClose: () => void }) {
+  const types = useLiveQuery(getUnitTypes, []) ?? []
+  const [nw, setNw] = useState('')
+  const add = async () => {
+    if (!nw.trim()) return
+    await addUnitType(nw)
+    setNw('')
+  }
+  return (
+    <div className="sheet-back" onClick={onClose}>
+      <div className="bottom-sheet" onClick={(e) => e.stopPropagation()} data-testid="type-manager">
+        <div className="sheet-head">
+          <strong>Birim türleri</strong>
+          <button className="icon-btn" onClick={onClose} aria-label="Kapat">
+            ✕
+          </button>
+        </div>
+        <p className="muted small-text">
+          Ekleme yaparken öneri olarak çıkar. Bir türün adını değiştirirsen o türdeki bütün birimler de güncellenir. Silmek
+          yalnızca öneriden kaldırır, mevcut birimlere dokunmaz.
+        </p>
+        <div className="inline-add">
+          <input
+            placeholder="Yeni tür (örn. Mahal, Çekirdek)"
+            value={nw}
+            onChange={(e) => setNw(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && void add()}
+            data-testid="type-new"
+          />
+          <button className="btn primary" onClick={() => void add()} data-testid="type-add">
+            Ekle
+          </button>
+        </div>
+        <ul className="rows">
+          {types.map((t) => (
+            <li key={t} className="row">
+              <span className="grow">{t}</span>
+              <button
+                className="icon-btn"
+                aria-label="Adını değiştir"
+                onClick={async () => {
+                  const n = prompt('Yeni ad?', t)?.trim()
+                  if (n) await renameUnitType(t, n)
+                }}
+              >
+                ✎
+              </button>
+              <button className="icon-btn" aria-label="Sil" onClick={() => confirm(`“${t}” öneri listesinden kaldırılsın mı?`) && void removeUnitType(t)}>
+                🗑
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  )
+}
+
 function Children({ parent }: { parent: Unit | null }) {
   const pid = parent?.id ?? null
+  const isHome = !parent
   const kids = useLiveQuery(() => db.units.filter((u) => u.parent_id === pid && alive(u)).toArray(), [pid])
+  const types = useLiveQuery(getUnitTypes, []) ?? []
   const [adding, setAdding] = useState(false)
-  const [type, setType] = useState(parent ? (NEXT_TYPE[parent.unit_type.toLocaleLowerCase('tr')] ?? 'Kat') : 'Parsel')
+  const [type, setType] = useState('')
   const [name, setName] = useState('')
-  const [custom, setCustom] = useState('')
+  const [manage, setManage] = useState(false)
   if (!kids) return null
   const sorted = [...kids].sort((a, b) => a.sort_order - b.sort_order || trCompare(a.name, b.name))
-  const typeName = type === '__custom' ? custom : type
+
+  const open = () => {
+    if (!adding && !isHome) {
+      // Kardeşlerle aynı türü öner (A Blok'tan sonra B Blok gibi), yoksa üst birimin bir altını
+      const last = sorted[sorted.length - 1]?.unit_type
+      const next = parent ? NEXT_TYPE[parent.unit_type.toLocaleLowerCase('tr')] : undefined
+      setType(last ?? next ?? '')
+    }
+    setAdding((v) => !v)
+  }
 
   const submit = async () => {
-    if (!name.trim() || !typeName.trim()) return
-    await createUnit(pid, typeName, name)
+    const t = isHome ? PROJECT_TYPE : type.trim()
+    if (!name.trim() || !t) return
+    await createUnit(pid, t, name)
+    if (!isHome) await addUnitType(t)
     setName('')
     setAdding(false)
   }
@@ -103,49 +178,61 @@ function Children({ parent }: { parent: Unit | null }) {
   return (
     <section className="card">
       <div className="card-head">
-        <h3>{parent ? 'Alt birimler' : 'Parseller'}</h3>
-        <button className="btn small primary" onClick={() => setAdding((v) => !v)} data-testid="add-unit">
-          ＋ Ekle
+        <h3>{isHome ? 'Projelerim' : 'Alt bölümler'}</h3>
+        <button className="btn small primary" onClick={open} data-testid="add-unit">
+          {isHome ? '＋ Yeni proje' : '＋ Ekle'}
         </button>
       </div>
       {adding && (
         <div className="add-form">
-          <select value={type} onChange={(e) => setType(e.target.value)}>
-            {UNIT_TYPES.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-            <option value="__custom">Başka…</option>
-          </select>
-          {type === '__custom' && <input placeholder="Tür (örn. Bodrum)" value={custom} onChange={(e) => setCustom(e.target.value)} />}
           <input
-            placeholder="Ad (örn. A Blok, 3. Kat)"
+            placeholder={isHome ? 'Proje adı (örn. Kartal Konut Projesi)' : 'Ad (örn. A Blok, 3. Kat)'}
             value={name}
             autoFocus
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && void submit()}
             data-testid="unit-name"
           />
+          {!isHome && (
+            <div className="field no-margin">
+              Türü
+              <input placeholder="Yaz ya da aşağıdan seç" value={type} onChange={(e) => setType(e.target.value)} data-testid="unit-type" />
+              <div className="type-chips">
+                {types.map((t) => (
+                  <button key={t} className={`chip${t === type ? ' on' : ''}`} onClick={() => setType(t)}>
+                    {t}
+                  </button>
+                ))}
+                <button className="chip edit" onClick={() => setManage(true)} data-testid="manage-types">
+                  ✎ Türleri düzenle
+                </button>
+              </div>
+            </div>
+          )}
           <button className="btn primary" onClick={() => void submit()} data-testid="unit-save">
             Kaydet
           </button>
         </div>
       )}
-      {sorted.length === 0 && !adding && <p className="muted">Henüz bir şey yok. “Ekle” ile başla.</p>}
+      {sorted.length === 0 && !adding && (
+        <p className="muted">{isHome ? 'Henüz proje yok. “Yeni proje” ile şantiyeni ekle.' : 'Henüz alt bölüm yok. Blok, kat, daire… ne istersen ekle.'}</p>
+      )}
       <ul className="rows">
         {sorted.map((u) => (
-          <ChildRow key={u.id} unit={u} />
+          <ChildRow key={u.id} unit={u} showType={!isHome} />
         ))}
       </ul>
+      {manage && <TypeManager onClose={() => setManage(false)} />}
     </section>
   )
 }
 
-function ChildRow({ unit }: { unit: Unit }) {
+function ChildRow({ unit, showType }: { unit: Unit; showType: boolean }) {
   const [menu, setMenu] = useState(false)
   return (
     <li className="row">
       <a className="grow row-link" href={`#/u/${unit.id}`}>
-        <small className="tag">{unit.unit_type}</small> {unit.name}
+        {showType && <small className="tag">{unit.unit_type}</small>} {unit.name}
       </a>
       <button className="icon-btn" onClick={() => setMenu((v) => !v)} aria-label="Menü">
         ⋯
@@ -161,12 +248,26 @@ function ChildRow({ unit }: { unit: Unit }) {
           >
             Adını değiştir
           </button>
+          {showType && (
+            <button
+              onClick={async () => {
+                const t = prompt('Yeni tür?', unit.unit_type)?.trim()
+                if (t) {
+                  await patch<Unit>('units', unit.id, { unit_type: t })
+                  await addUnitType(t)
+                }
+                setMenu(false)
+              }}
+            >
+              Türünü değiştir
+            </button>
+          )}
           <button
             className="danger-text"
             onClick={async () => {
               const i = await unitDeleteImpact(unit.id)
               const extra =
-                i.units + i.sheets + i.pins > 0 ? `\n\nBununla birlikte ${i.units} alt birim, ${i.sheets} pafta, ${i.pins} pim de silinir.` : ''
+                i.units + i.sheets + i.pins > 0 ? `\n\nBununla birlikte ${i.units} alt bölüm, ${i.sheets} pafta, ${i.pins} pim de silinir.` : ''
               if (confirm(`“${unit.name}” silinsin mi?${extra}`)) await deleteUnit(unit.id)
               setMenu(false)
             }}
@@ -486,7 +587,7 @@ export function UnitScreen({ unitId }: { unitId: string | null }) {
         ) : null}
         <div className="top-title">
           <strong>{u ? u.name : 'ŞantiyePin'}</strong>
-          <small>{u ? u.unit_type : 'Eksik takip ve kalite'}</small>
+          <small>{u ? u.unit_type : 'Eksik takip ve kalite kontrol'}</small>
         </div>
       </header>
       <main>

@@ -132,3 +132,10 @@ input, select, textarea {
 .thumb.add { font-size: 1.6rem; color: var(--muted); background: #fff; }
 .lightbox { position: fixed; inset: 0; background: #000e; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
 .lightbox img { max-width: 96vw; max-height: 78dvh; }
+
+.type-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chip.edit { border-style: dashed; color: var(--accent); border-color: var(--accent); }
+.inline-add { display: flex; gap: 8px; margin: 8px 0; }
+.inline-add .btn { flex-shrink: 0; }
+.field.no-margin { margin: 0; }
+.small-text { font-size: .88rem; margin: 0 0 6px; }

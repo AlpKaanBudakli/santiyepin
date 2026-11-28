@@ -72,6 +72,10 @@ export interface FileRow {
   blob: Blob
   created_at: string
 }
+export interface Setting {
+  key: string
+  value: unknown
+}
 export interface OutboxRow {
   table: string
   row_id: string
@@ -87,6 +91,7 @@ class SantiyeDB extends Dexie {
   subs!: Table<Sub, string>
   files!: Table<FileRow, string>
   outbox!: Table<OutboxRow, [string, string]>
+  settings!: Table<Setting, string>
 
   constructor() {
     super('santiyepin')
@@ -100,6 +105,7 @@ class SantiyeDB extends Dexie {
       files: 'id,kind',
       outbox: '[table+row_id],at',
     })
+    this.version(2).stores({ settings: 'key' })
   }
 }
 
@@ -117,7 +123,41 @@ export const DEFAULT_CHECKS = [
 ]
 
 export const DEFAULT_FOLDERS = ['Mekanik', 'İSG', 'Kalite', 'Karışık']
-export const UNIT_TYPES = ['Parsel', 'Blok', 'Kat', 'Aks', 'Zon', 'Daire']
+export const DEFAULT_UNIT_TYPES = ['Blok', 'Kat', 'Daire', 'Parsel', 'Aks', 'Zon', 'Bodrum', 'Çatı']
+export const PROJECT_TYPE = 'Proje'
+
+/* ---------- Kullanıcının tür listesi ---------- */
+
+export async function getUnitTypes(): Promise<string[]> {
+  const r = await db.settings.get('unit_types')
+  return Array.isArray(r?.value) ? (r!.value as string[]) : DEFAULT_UNIT_TYPES
+}
+
+async function saveUnitTypes(list: string[]) {
+  const seen = new Set<string>()
+  const clean = list
+    .map((t) => t.trim())
+    .filter((t) => t && !seen.has(t.toLocaleLowerCase('tr')) && seen.add(t.toLocaleLowerCase('tr')))
+  await db.settings.put({ key: 'unit_types', value: clean })
+}
+
+export async function addUnitType(name: string) {
+  const list = await getUnitTypes()
+  if (!list.some((t) => t.toLocaleLowerCase('tr') === name.trim().toLocaleLowerCase('tr'))) await saveUnitTypes([...list, name])
+}
+
+export async function removeUnitType(name: string) {
+  await saveUnitTypes((await getUnitTypes()).filter((t) => t !== name))
+}
+
+/** Türü yeniden adlandırır; bu türdeki tüm birimler de güncellenir. */
+export async function renameUnitType(oldName: string, newName: string) {
+  const n = newName.trim()
+  if (!n || n === oldName) return
+  await saveUnitTypes((await getUnitTypes()).map((t) => (t === oldName ? n : t)))
+  const units = await db.units.filter((u) => u.unit_type === oldName && !u.deleted_at).toArray()
+  for (const u of units) await patch<Unit>('units', u.id, { unit_type: n })
+}
 export const MAX_PDF_BYTES = 30 * 1024 * 1024
 
 type Named = 'units' | 'sheets' | 'pins' | 'checks' | 'logs' | 'subs'
