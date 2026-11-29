@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { db, type Pin, type Sheet } from './db'
 import { openPdfBlob, type PdfDoc } from './pdf'
+import type { MarkKind, Markup } from './db'
 import { fetchSheetFile } from './sync'
 
 export interface ViewerHandle {
@@ -17,6 +18,67 @@ interface Props {
   onPinTap: (id: string) => void
   /** Açılışta bu noktaya yakınlaş (listeden bir eksiğe gelince). */
   initialFocus?: { x: number; y: number } | null
+  /** Görünen çizimler */
+  markups?: Markup[]
+  /** Çizim aracı açıksa tek parmak kaydırmaz, çizer */
+  tool?: DrawTool | null
+  onMarkDone?: (m: { kind: MarkKind; pts: number[]; text?: string; size?: number }) => void
+  onErase?: (id: string) => void
+  /** PDF'in kendi (CAD) katmanları: id -> görünür mü */
+  pdfVisibility?: Record<string, boolean>
+  onPdfLayers?: (layers: PdfLayer[]) => void
+}
+
+export interface DrawTool {
+  kind: MarkKind | 'eraser'
+  color: string
+  width: number
+}
+export interface PdfLayer {
+  id: string
+  name: string
+  visible: boolean
+}
+
+/* ---------- Çizimlerin SVG karşılığı (sayfa birimlerinde) ---------- */
+function arrowHead(x1: number, y1: number, x2: number, y2: number, h: number) {
+  const a = Math.atan2(y2 - y1, x2 - x1)
+  const p = (da: number) => `${x2 - h * Math.cos(a - da)},${y2 - h * Math.sin(a - da)}`
+  return `${p(0.45)} ${x2},${y2} ${p(-0.45)}`
+}
+
+function Shape({ m, pw, ph, hit }: { m: { kind: MarkKind; pts: number[]; color: string; width: number; text?: string | null; size?: number | null; id?: string }; pw: number; ph: number; hit?: boolean }) {
+  const P = m.pts.map((v, i) => (i % 2 === 0 ? v * pw : v * ph))
+  const base = { stroke: m.color, strokeWidth: m.width, fill: 'none', vectorEffect: 'non-scaling-stroke' as const, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
+  const draw = (c: typeof base & { pointerEvents?: 'stroke' | 'all' }) => {
+    if (m.kind === 'pen') {
+      const pts = []
+      for (let i = 0; i + 1 < P.length; i += 2) pts.push(`${P[i]},${P[i + 1]}`)
+      return <polyline points={pts.join(' ')} {...c} />
+    }
+    if (m.kind === 'line' || m.kind === 'arrow')
+      return (
+        <g>
+          <line x1={P[0]} y1={P[1]} x2={P[2]} y2={P[3]} {...c} />
+          {m.kind === 'arrow' && <polyline points={arrowHead(P[0], P[1], P[2], P[3], (m.size ?? 0.01) * pw)} {...c} />}
+        </g>
+      )
+    if (m.kind === 'rect') return <rect x={Math.min(P[0], P[2])} y={Math.min(P[1], P[3])} width={Math.abs(P[2] - P[0])} height={Math.abs(P[3] - P[1])} {...c} />
+    if (m.kind === 'ellipse') return <ellipse cx={(P[0] + P[2]) / 2} cy={(P[1] + P[3]) / 2} rx={Math.abs(P[2] - P[0]) / 2} ry={Math.abs(P[3] - P[1]) / 2} {...c} />
+    const fs = (m.size ?? 0.01) * pw
+    return (
+      <text x={P[0]} y={P[1]} fontSize={fs} fill={c.stroke === 'transparent' ? 'transparent' : m.color} fontWeight={700} fontFamily="system-ui, sans-serif" stroke={c.stroke === 'transparent' ? 'transparent' : '#fff'} strokeWidth={fs * 0.18} paintOrder="stroke" dominantBaseline="middle" pointerEvents={c.pointerEvents ? 'all' : undefined}>
+        {m.text}
+      </text>
+    )
+  }
+  if (!hit) return draw(base)
+  return (
+    <g data-mk-id={m.id} className="mk-hit">
+      {draw(base)}
+      {draw({ ...base, stroke: 'transparent', strokeWidth: 24, pointerEvents: 'stroke' })}
+    </g>
+  )
 }
 
 /** Görünür alanın çevresine bırakılan ekstra çizim payı (kaydırırken boşluk görünmesin). */
@@ -65,7 +127,12 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
     tap: null as null | { x: number; y: number; t: number; pinId: string | null; moved: boolean },
     ready: false,
     longTimer: 0,
+    occ: null as any,
+    draw: null as null | { kind: MarkKind; pts: number[]; moved: boolean },
   })
+  const svgRef = useRef<SVGSVGElement>(null)
+  const [pageSize, setPageSize] = useState<{ pw: number; ph: number } | null>(null)
+  const [draft, setDraft] = useState<{ kind: MarkKind; pts: number[] } | null>(null)
 
   /** Ekrandaki durumu (CSS dönüşümü + pim konumları) günceller. Çok ucuz; her harekette çalışır. */
   const applyView = useCallback(() => {
@@ -77,6 +144,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
       const b = M.ty - k * M.base.ty - M.base.cy * (1 - k)
       cur.style.transform = `translate(${a}px,${b}px) scale(${k})`
     }
+    if (svgRef.current) svgRef.current.style.transform = `translate(${M.tx}px,${M.ty}px) scale(${M.s})`
     const layer = pinsLayer.current
     if (layer) {
       for (const el of Array.from(layer.children) as HTMLElement[]) {
@@ -122,6 +190,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
       viewport,
       transform: [1, 0, 0, 1, (tx + mx) * dpr, (ty + my) * dpr],
       background: '#ffffff',
+      ...(M.occ ? { optionalContentConfigPromise: Promise.resolve(M.occ) } : {}),
     })
     M.task = task
     try {
@@ -245,6 +314,20 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
         M.page = page
         M.pw = vp.width
         M.ph = vp.height
+        // AutoCAD katmanları (PDF optional content)
+        try {
+          const occ = await doc.getOptionalContentConfig()
+          const groups = occ?.getGroups?.() as Record<string, { name: string | null; visible?: boolean }> | null
+          if (groups && Object.keys(groups).length) {
+            M.occ = occ
+            const vis = propsRef.current.pdfVisibility ?? {}
+            for (const id of Object.keys(groups)) if (id in vis) occ.setVisibility(id, vis[id])
+            propsRef.current.onPdfLayers?.(Object.entries(groups).map(([id, g]) => ({ id, name: g.name || id, visible: occ.isVisible(id) })))
+          } else propsRef.current.onPdfLayers?.([])
+        } catch {
+          propsRef.current.onPdfLayers?.([])
+        }
+        setPageSize({ pw: vp.width, ph: vp.height })
         M.ready = true
         const el = wrap.current
         if (el) {
@@ -327,10 +410,24 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
     return () => el.removeEventListener('wheel', onWheel)
   }, [zoomAt])
 
+  /* CAD katmanı aç/kapa: görünürlüğü uygula ve yeniden çiz */
+  useEffect(() => {
+    const M = m.current
+    if (!M.occ || !props.pdfVisibility) return
+    for (const [id, v] of Object.entries(props.pdfVisibility)) {
+      try {
+        M.occ.setVisibility(id, v)
+      } catch {
+        /* yok say */
+      }
+    }
+    touchView()
+  }, [props.pdfVisibility, touchView])
+
   /* Pim konumlarını, pim listesi değişince yeniden uygula */
   useEffect(() => {
     applyView()
-  }, [props.pins, props.selectedId, applyView, status])
+  }, [props.pins, props.selectedId, applyView, status, pageSize, props.markups, draft])
 
   /* ---------- Parmak / fare hareketleri ---------- */
   const rel = (e: React.PointerEvent) => {
@@ -348,6 +445,26 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
       /* yok say */
     }
     M.pointers.set(e.pointerId, p)
+    const tool = propsRef.current.tool
+    if (tool && M.pointers.size === 1) {
+      window.clearTimeout(M.longTimer)
+      M.tap = null
+      if (tool.kind === 'eraser') {
+        const hit = (e.target as Element).closest?.('[data-mk-id]') as Element | null
+        if (hit) propsRef.current.onErase?.(hit.getAttribute('data-mk-id')!)
+        return
+      }
+      const x = (p.x - M.tx) / (M.pw * M.s)
+      const y = (p.y - M.ty) / (M.ph * M.s)
+      M.draw = { kind: tool.kind, pts: tool.kind === 'pen' || tool.kind === 'text' ? [x, y] : [x, y, x, y], moved: false }
+      setDraft(tool.kind === 'text' ? null : { kind: tool.kind, pts: M.draw.pts })
+      return
+    }
+    if (M.draw) {
+      // İkinci parmak geldi: çizim iptal, yakınlaştırmaya geç
+      M.draw = null
+      setDraft(null)
+    }
     if (M.pointers.size === 1) {
       const pinEl = (e.target as HTMLElement).closest('[data-pin-id]') as HTMLElement | null
       M.tap = { x: p.x, y: p.y, t: performance.now(), pinId: pinEl?.dataset.pinId ?? null, moved: false }
@@ -386,6 +503,20 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
     if (!prev || !M.ready) return
     const p = rel(e)
     M.pointers.set(e.pointerId, p)
+    if (M.draw && M.pointers.size === 1) {
+      const x = (p.x - M.tx) / (M.pw * M.s)
+      const y = (p.y - M.ty) / (M.ph * M.s)
+      const d = M.draw
+      if (d.kind === 'pen') {
+        const lx = d.pts[d.pts.length - 2]
+        const ly = d.pts[d.pts.length - 1]
+        if (Math.hypot((x - lx) * M.pw * M.s, (y - ly) * M.ph * M.s) < 3) return
+        d.pts = [...d.pts, x, y]
+      } else if (d.kind !== 'text') d.pts = [d.pts[0], d.pts[1], x, y]
+      d.moved = true
+      setDraft({ kind: d.kind, pts: d.pts })
+      return
+    }
     if (M.pointers.size === 1) {
       if (M.tap && !M.tap.moved && Math.hypot(p.x - M.tap.x, p.y - M.tap.y) > 8) {
         M.tap.moved = true
@@ -419,6 +550,22 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
     window.clearTimeout(M.longTimer)
     const p = rel(e)
     M.pointers.delete(e.pointerId)
+    if (M.draw) {
+      const d = M.draw
+      M.draw = null
+      setDraft(null)
+      if (cancelled) return
+      const pr = propsRef.current
+      const screen = 1 / (M.pw * M.s) // 1 ekran pikselinin pafta genişliğine oranı
+      if (d.kind === 'text') {
+        const t = prompt('Metin?')?.trim()
+        if (t) pr.onMarkDone?.({ kind: 'text', pts: d.pts, text: t, size: 16 * screen * ((pr.tool?.width ?? 3) >= 5 ? 1.5 : 1) })
+        return
+      }
+      if (d.kind === 'pen' ? d.pts.length < 4 : Math.hypot((d.pts[2] - d.pts[0]) * M.pw * M.s, (d.pts[3] - d.pts[1]) * M.ph * M.s) < 6) return
+      pr.onMarkDone?.({ kind: d.kind, pts: d.pts, size: d.kind === 'arrow' ? 16 * screen : undefined })
+      return
+    }
     if (M.pointers.size < 2) M.pinch = null
     const tap = M.tap
     if (M.pointers.size === 0 && tap && !tap.moved && !cancelled && performance.now() - tap.t < 700) {
@@ -449,7 +596,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
   return (
     <div
       ref={wrap}
-      className={`viewer${props.addMode ? ' add-mode' : ''}`}
+      className={`viewer${props.addMode ? ' add-mode' : ''}${props.tool ? ' draw-mode' : ''}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={(e) => endPointer(e, false)}
@@ -461,6 +608,23 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
     >
       <canvas ref={(el) => { canvases.current[0] = el }} className="viewer-canvas" style={{ display: 'none' }} />
       <canvas ref={(el) => { canvases.current[1] = el }} className="viewer-canvas" style={{ display: 'none' }} />
+      {pageSize && (
+        <svg
+          ref={svgRef}
+          className={`marks-layer${props.tool?.kind === 'eraser' ? ' erasing' : ''}`}
+          width={pageSize.pw}
+          height={pageSize.ph}
+          viewBox={`0 0 ${pageSize.pw} ${pageSize.ph}`}
+          aria-hidden="true"
+        >
+          {(props.markups ?? []).map((mk) => (
+            <Shape key={mk.id} m={mk} pw={pageSize.pw} ph={pageSize.ph} hit={props.tool?.kind === 'eraser'} />
+          ))}
+          {draft && props.tool && props.tool.kind !== 'eraser' && (
+            <Shape m={{ kind: draft.kind, pts: draft.pts, color: props.tool.color, width: props.tool.width, size: 16 / (pageSize.pw * m.current.s) }} pw={pageSize.pw} ph={pageSize.ph} />
+          )}
+        </svg>
+      )}
       <div className="pins-layer" ref={pinsLayer}>
         {props.pins.map((p) => (
           <div

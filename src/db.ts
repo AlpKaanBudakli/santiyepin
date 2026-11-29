@@ -82,6 +82,27 @@ export interface Setting {
   key: string
   value: unknown
 }
+export type MarkKind = 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'text'
+/** Pafta üzerindeki çizim katmanı */
+export interface MarkLayer extends Base {
+  sheet_id: string
+  name: string
+  color: string
+  sort_order: number
+}
+/** Çizim: noktalar paftaya oransal (0–1) x,y,x,y… */
+export interface Markup extends Base {
+  sheet_id: string
+  layer_id: string
+  kind: MarkKind
+  pts: number[]
+  color: string
+  width: number
+  text: string | null
+  /** metin boyu, pafta genişliğine oran */
+  size: number | null
+}
+
 export interface OutboxRow {
   table: string
   row_id: string
@@ -98,6 +119,8 @@ class SantiyeDB extends Dexie {
   files!: Table<FileRow, string>
   outbox!: Table<OutboxRow, [string, string]>
   settings!: Table<Setting, string>
+  mlayers!: Table<MarkLayer, string>
+  markups!: Table<Markup, string>
 
   constructor() {
     super('santiyepin')
@@ -112,6 +135,7 @@ class SantiyeDB extends Dexie {
       outbox: '[table+row_id],at',
     })
     this.version(2).stores({ settings: 'key' })
+    this.version(3).stores({ mlayers: 'id,sheet_id,deleted_at', markups: 'id,sheet_id,layer_id,deleted_at' })
   }
 }
 
@@ -167,7 +191,7 @@ export async function renameUnitType(oldName: string, newName: string) {
 }
 export const MAX_PDF_BYTES = 30 * 1024 * 1024
 
-type Named = 'units' | 'sheets' | 'pins' | 'checks' | 'logs' | 'subs'
+type Named = 'units' | 'sheets' | 'pins' | 'checks' | 'logs' | 'subs' | 'mlayers' | 'markups'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const tableOf = (n: Named): Table<any, string> => db[n] as Table<any, string>
 
@@ -332,7 +356,7 @@ export async function addSheet(
     render_ms: info.renderMs,
   }
   let moved = 0
-  await db.transaction('rw', [db.sheets, db.files, db.pins, db.outbox], async () => {
+  await db.transaction('rw', [db.sheets, db.files, db.pins, db.mlayers, db.markups, db.outbox], async () => {
     await db.sheets.add(sheet)
     await db.files.put({ id: sheet.id, kind: 'pdf', blob, created_at: nowIso() })
     await mark('sheets', sheet.id)
@@ -346,6 +370,15 @@ export async function addSheet(
         await db.pins.update(p.id, { sheet_id: sheet.id, updated_at: nowIso() })
         await mark('pins', p.id)
         moved++
+      }
+      // Çizim katmanları ve çizimler de yeni revizyona geçer
+      for (const l of await db.mlayers.where('sheet_id').equals(s.id).filter(alive).toArray()) {
+        await db.mlayers.update(l.id, { sheet_id: sheet.id, updated_at: nowIso() })
+        await mark('mlayers', l.id)
+      }
+      for (const m of await db.markups.where('sheet_id').equals(s.id).filter(alive).toArray()) {
+        await db.markups.update(m.id, { sheet_id: sheet.id, updated_at: nowIso() })
+        await mark('markups', m.id)
       }
     }
   })
@@ -495,4 +528,35 @@ export async function exportBackup(): Promise<Blob> {
     subs: await db.subs.toArray(),
   }
   return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+}
+
+/* ---------- Çizim katmanları ---------- */
+
+export const MARK_COLORS = ['#d92d20', '#e8590c', '#1d4ed8', '#237a36', '#111827', '#9333ea']
+
+export async function addMarkLayer(sheet_id: string, name: string, color = MARK_COLORS[0]): Promise<MarkLayer> {
+  const n = await db.mlayers.where('sheet_id').equals(sheet_id).filter(alive).count()
+  const l: MarkLayer = { ...base(), sheet_id, name: name.trim() || `Katman ${n + 1}`, color, sort_order: n + 1 }
+  await db.mlayers.add(l)
+  await mark('mlayers', l.id)
+  return l
+}
+
+export async function deleteMarkLayer(id: string) {
+  const t = nowIso()
+  await db.transaction('rw', [db.mlayers, db.markups, db.outbox], async () => {
+    await db.mlayers.update(id, { deleted_at: t, updated_at: t })
+    await mark('mlayers', id)
+    for (const m of await db.markups.where('layer_id').equals(id).filter(alive).toArray()) {
+      await db.markups.update(m.id, { deleted_at: t, updated_at: t })
+      await mark('markups', m.id)
+    }
+  })
+}
+
+export async function addMarkup(m: Omit<Markup, keyof Base>): Promise<Markup> {
+  const row: Markup = { ...base(), ...m, pts: m.pts.map((v) => Math.round(v * 100000) / 100000) }
+  await db.markups.add(row)
+  await mark('markups', row.id)
+  return row
 }

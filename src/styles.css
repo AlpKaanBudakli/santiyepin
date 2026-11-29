@@ -278,3 +278,28 @@ button.stat { font: inherit; color: inherit; cursor: pointer; }
 @media (min-width: 900px) { .page.wide main { max-width: 1200px; } }
 .tbl th { white-space: normal; min-width: 88px; max-width: 140px; line-height: 1.2; font-size: .78rem; vertical-align: bottom; }
 .tbl th.sticky { min-width: 120px; }
+
+/* ---------- Çizim ve katmanlar ---------- */
+.marks-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: visible; pointer-events: none; }
+.marks-layer.erasing .mk-hit { pointer-events: auto; cursor: pointer; }
+.viewer.draw-mode { cursor: crosshair; outline: 3px solid #1d4ed8; outline-offset: -3px; }
+.layers-btn { display: inline-flex; align-items: center; gap: 4px; background: #263445; color: #fff; border: 1px solid #475569; border-radius: 999px; padding: 6px 10px; font: inherit; font-size: .82rem; cursor: pointer; }
+.draw-bar { background: #fffdf8; border-top: 1px solid var(--line); padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 6px; }
+.draw-tools { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.tool { flex: 1 0 48px; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px solid var(--line); background: #fff; border-radius: 10px; color: var(--ink); cursor: pointer; font: inherit; }
+.tool small { font-size: .68rem; }
+.tool.on { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.draw-opts { display: flex; gap: 6px; align-items: center; overflow-x: auto; scrollbar-width: none; }
+.swatch { width: 32px; height: 32px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px var(--line); flex: 0 0 auto; cursor: pointer; }
+.swatch.on { box-shadow: 0 0 0 3px var(--ink); }
+.swatch.small { width: 24px; height: 24px; }
+.layer-chip { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip:disabled { opacity: .45; }
+.lrow { display: flex; align-items: center; gap: 8px; min-height: 48px; border-top: 1px solid var(--line); position: relative; }
+.eye { width: 44px; height: 44px; border: 0; background: none; color: #9aa0a6; cursor: pointer; flex: 0 0 auto; }
+.eye.on { color: var(--ink); }
+.lname { text-align: left; background: none; border: 0; font: inherit; color: inherit; padding: 8px 0; cursor: pointer; }
+.active-tag { display: inline-block; margin-left: 6px; background: #1d4ed8; color: #fff; border-radius: 6px; padding: 0 6px; font-size: .72rem; }
+.menu-colors { display: flex; gap: 6px; padding: 8px 12px; }
+.pdf-layers { max-height: 40dvh; overflow-y: auto; }
+.layers-panel { max-height: 85dvh; }

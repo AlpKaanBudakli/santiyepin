@@ -42,8 +42,10 @@ const REMOTE: Record<string, string> = {
   pins: 'pins',
   checks: 'unit_checks',
   logs: 'logs',
+  mlayers: 'markup_layers',
+  markups: 'markups',
 }
-const PUSH_ORDER = ['units', 'subs', 'sheets', 'pins', 'checks', 'logs']
+const PUSH_ORDER = ['units', 'subs', 'sheets', 'pins', 'checks', 'logs', 'mlayers', 'markups']
 const PULL: { remote: string; local: string }[] = [
   { remote: 'units', local: 'units' },
   { remote: 'subcontractors', local: 'subs' },
@@ -52,7 +54,13 @@ const PULL: { remote: string; local: string }[] = [
   { remote: 'unit_checks', local: 'checks' },
   { remote: 'logs', local: 'logs' },
   { remote: 'user_settings', local: 'settings' },
+  { remote: 'markup_layers', local: 'mlayers' },
+  { remote: 'markups', local: 'markups' },
 ]
+
+/** Bulutta henüz kurulmamış tablolar: senkron bunları atlar, kayıtlar kuyrukta bekler. */
+const missingTables = new Set<string>()
+const isMissingTable = (msg: string) => /Could not find the table|relation .* does not exist|PGRST205/i.test(msg)
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRow = Record<string, any>
@@ -147,7 +155,7 @@ async function push(uid: string) {
   const allUnits = new Map((await db.units.toArray()).map((u) => [u.id, u as AnyRow]))
   for (const t of [...PUSH_ORDER, 'settings']) {
     const entries = outbox.filter((o) => o.table === t)
-    if (!entries.length) continue
+    if (!entries.length || missingTables.has(REMOTE[t])) continue
     for (let i = 0; i < entries.length; i += 200) {
       const chunk = entries.slice(i, i + 200)
       if (t === 'settings') {
@@ -170,8 +178,13 @@ async function push(uid: string) {
               missingCols.add(`${t}.${m[1]}`)
               continue
             }
+            if (isMissingTable(error.message) || error.code === 'PGRST205') {
+              missingTables.add(REMOTE[t])
+              break
+            }
             throw new Error(`${REMOTE[t]}: ${error.message}`)
           }
+          if (missingTables.has(REMOTE[t])) break
         }
       }
       // Gönderim sırasında yeniden değişmeyenleri kuyruktan sil
@@ -198,7 +211,13 @@ async function pull(uid: string) {
         .gt('updated_at', cursor)
         .order('updated_at', { ascending: true })
         .limit(1000)
-      if (error) throw new Error(`${remote}: ${error.message}`)
+      if (error) {
+        if (isMissingTable(error.message) || error.code === 'PGRST205') {
+          missingTables.add(remote)
+          break
+        }
+        throw new Error(`${remote}: ${error.message}`)
+      }
       if (!data?.length) break
       const pendingKeys = new Set((await db.outbox.filter((o) => o.table === local).toArray()).map((o) => o.row_id))
       if (local === 'settings') {
