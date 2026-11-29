@@ -58,7 +58,7 @@ function Node({ u, depth, data, open, toggle, adding, setAdding, expand }: NodeP
           {t.red > 0 && <span className="cnt red">{t.red}</span>}
           {t.yellow > 0 && <span className="cnt yellow">{t.yellow}</span>}
         </a>
-        <button className="icon-btn tmore" onClick={() => setMenu((v) => !v)} aria-label="Katman menüsü">
+        <button className="icon-btn tmore edit-only" onClick={() => setMenu((v) => !v)} aria-label="Katman menüsü">
           ⋯
         </button>
         {menu && (
@@ -125,7 +125,7 @@ function AddRow({
   }
   if (!editing)
     return (
-      <button className={`tadd d${Math.min(depth, 4)}`} onClick={() => (setText(''), setAdding(parentId))} data-testid={`add-in-${parentId}`}>
+      <button className={`tadd edit-only d${Math.min(depth, 4)}`} onClick={() => (setText(''), setAdding(parentId))} data-testid={`add-in-${parentId}`}>
         <span className="tplus">+</span>
         {label}
       </button>

@@ -3,21 +3,110 @@ import { useEffect, useState } from 'react'
 import { SUPABASE_KEY, SUPABASE_URL } from './config'
 import { db, type FileRow, type Sheet } from './db'
 
+/* ---------- "Beni hatırla": oturum kalıcı mı, yalnızca bu açılışlık mı ---------- */
+
+const remember = () => {
+  try {
+    return localStorage.getItem('sp:remember') !== '0'
+  } catch {
+    return true
+  }
+}
+export function setRemember(v: boolean) {
+  try {
+    localStorage.setItem('sp:remember', v ? '1' : '0')
+  } catch {
+    /* yok say */
+  }
+}
+const authStorage = {
+  getItem: (k: string) => {
+    try {
+      return localStorage.getItem(k) ?? sessionStorage.getItem(k)
+    } catch {
+      return null
+    }
+  },
+  setItem: (k: string, v: string) => {
+    try {
+      if (remember()) {
+        localStorage.setItem(k, v)
+        sessionStorage.removeItem(k)
+      } else {
+        sessionStorage.setItem(k, v)
+        localStorage.removeItem(k)
+      }
+    } catch {
+      /* yok say */
+    }
+  },
+  removeItem: (k: string) => {
+    try {
+      localStorage.removeItem(k)
+      sessionStorage.removeItem(k)
+    } catch {
+      /* yok say */
+    }
+  },
+}
+
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: authStorage },
 })
 
 /* ---------- Durum ---------- */
 
+export type Role = 'izleyici' | 'duzenleyici'
+
 export interface SyncState {
+  /** Oturum bilgisi okundu mu (açılışta giriş ekranı göz kırpmasın) */
+  ready: boolean
   session: Session | null
   phase: 'kapali' | 'bekliyor' | 'calisiyor' | 'tamam' | 'cevrimdisi' | 'hata'
   pending: number
   message: string
   lastOk: string | null
+  /** Bana erişim verenler: sahip id -> yetkim */
+  access: Record<string, Role>
+  /** Sahip id -> kullanıcı adı */
+  owners: Record<string, string>
+  /** Bana gelen, onay bekleyen istek sayısı */
+  incoming: number
+  /** Benim kullanıcı adım */
+  me: string | null
+  /** Şifre sıfırlama bağlantısıyla gelindi */
+  recovery: boolean
 }
 
-let state: SyncState = { session: null, phase: 'kapali', pending: 0, message: '', lastOk: null }
+const readLS = <T,>(k: string, f: T): T => {
+  try {
+    const v = localStorage.getItem(k)
+    return v ? (JSON.parse(v) as T) : f
+  } catch {
+    return f
+  }
+}
+const writeLS = (k: string, v: unknown) => {
+  try {
+    localStorage.setItem(k, JSON.stringify(v))
+  } catch {
+    /* yok say */
+  }
+}
+
+let state: SyncState = {
+  ready: false,
+  session: null,
+  phase: 'kapali',
+  pending: 0,
+  message: '',
+  lastOk: null,
+  access: readLS('sp:access', {}),
+  owners: readLS('sp:owners', {}),
+  incoming: 0,
+  me: readLS('sp:me', null),
+  recovery: false,
+}
 const subs = new Set<(s: SyncState) => void>()
 function set(p: Partial<SyncState>) {
   state = { ...state, ...p }
@@ -31,6 +120,20 @@ export function useSync(): SyncState {
     return () => void subs.delete(setS)
   }, [])
   return s
+}
+export const getSyncState = () => state
+export const clearRecovery = () => set({ recovery: false })
+
+/** Bu sahibin verisini düzenleyebilir miyim? ('local' = henüz gönderilmemiş, benim) */
+export function canEditOwner(owner: string | null | undefined, s: SyncState = state) {
+  if (!owner || owner === 'local') return true
+  const uid = s.session?.user.id
+  if (!uid || owner === uid) return true
+  return s.access[owner] === 'duzenleyici'
+}
+export function useCanEdit(owner: string | null | undefined) {
+  const s = useSync()
+  return canEditOwner(owner, s)
 }
 
 /* ---------- Tablo eşlemesi (yerel -> bulut) ---------- */
@@ -57,10 +160,12 @@ const PULL: { remote: string; local: string }[] = [
   { remote: 'markup_layers', local: 'mlayers' },
   { remote: 'markups', local: 'markups' },
 ]
+const DATA_TABLES = ['units', 'subs', 'sheets', 'pins', 'checks', 'logs', 'mlayers', 'markups']
 
 /** Bulutta henüz kurulmamış tablolar: senkron bunları atlar, kayıtlar kuyrukta bekler. */
 const missingTables = new Set<string>()
-const isMissingTable = (msg: string) => /Could not find the table|relation .* does not exist|PGRST205/i.test(msg)
+const isMissingTable = (msg: string, code?: string) => code === 'PGRST205' || /Could not find the table|relation .* does not exist/i.test(msg)
+const isRls = (msg: string, code?: string) => code === '42501' || /row-level security/i.test(msg)
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRow = Record<string, any>
@@ -70,11 +175,24 @@ const localTable = (n: string) => (db as any)[n] as import('dexie').Table<AnyRow
 const uidOf = () => state.session?.user.id ?? null
 
 /** Bulut şemasında henüz olmayan sütunlar (eski şemaya karşı otomatik geri çekilme). */
-const missingCols = new Set<string>() // her açılışta sıfırlanır; şema güncellenince alanlar kendiliğinden gitmeye başlar
+const missingCols = new Set<string>()
 
-function toRemote(table: string, row: AnyRow, uid: string): AnyRow {
-  const r: AnyRow = { ...row, owner_id: uid }
-  if (table === 'sheets') r.file_path = `${uid}/${row.id}.pdf`
+/** Satırın bulut sahibini bul: yeni (local) satır, bağlı olduğu katmanın/paftanın sahibine aittir. */
+async function ownerOf(table: string, row: AnyRow, uid: string, depth = 0): Promise<string> {
+  if (row.owner_id && row.owner_id !== 'local') return row.owner_id
+  if (depth > 60) return uid
+  let parent: [string, string] | null = null
+  if (table === 'units' && row.parent_id) parent = ['units', row.parent_id]
+  else if ((table === 'sheets' || table === 'checks' || table === 'logs') && row.unit_id) parent = ['units', row.unit_id]
+  else if ((table === 'pins' || table === 'mlayers' || table === 'markups') && row.sheet_id) parent = ['sheets', row.sheet_id]
+  if (!parent) return uid
+  const pr = await localTable(parent[0]).get(parent[1])
+  return pr ? ownerOf(parent[0], pr, uid, depth + 1) : uid
+}
+
+function toRemote(table: string, row: AnyRow, owner: string): AnyRow {
+  const r: AnyRow = { ...row, owner_id: owner }
+  if (table === 'sheets') r.file_path = `${owner}/${row.id}.pdf`
   delete r.movedPins
   for (const c of missingCols) {
     const [t, col] = c.split('.')
@@ -99,19 +217,37 @@ function byDepth(rows: AnyRow[], all: Map<string, AnyRow>): AnyRow[] {
 
 /* ---------- Dosyalar ---------- */
 
-function filePath(f: FileRow, uid: string) {
-  return f.kind === 'pdf' ? { bucket: 'sheets', path: `${uid}/${f.id}.pdf` } : { bucket: 'photos', path: `${uid}/${f.id}.jpg` }
+async function fileOwner(f: FileRow, uid: string): Promise<string | null> {
+  if (f.kind === 'pdf') {
+    const s = await db.sheets.get(f.id)
+    return s ? ownerOf('sheets', s as AnyRow, uid) : null
+  }
+  const pin = await db.pins.filter((p) => p.photo_ids.includes(f.id)).first()
+  return pin ? ownerOf('pins', pin as AnyRow, uid) : null
 }
 
 async function uploadFiles(uid: string) {
   const files = await db.files.filter((f) => !f.uploaded).toArray()
   for (const f of files) {
-    const { bucket, path } = filePath(f, uid)
-    const { error } = await supabase.storage.from(bucket).upload(path, f.blob, {
+    const owner = await fileOwner(f, uid)
+    if (!owner) {
+      // Sahipsiz (silinmiş pim/paftaya ait) dosya: yükleme
+      await db.files.update(f.id, { uploaded: true })
+      continue
+    }
+    const path = f.kind === 'pdf' ? `${owner}/${f.id}.pdf` : `${owner}/${f.id}.jpg`
+    const { error } = await supabase.storage.from(f.kind === 'pdf' ? 'sheets' : 'photos').upload(path, f.blob, {
       upsert: true,
       contentType: f.kind === 'pdf' ? 'application/pdf' : 'image/jpeg',
     })
-    if (error) throw new Error(`Dosya yüklenemedi: ${error.message}`)
+    if (error) {
+      if (/row-level security|unauthorized|403/i.test(error.message)) {
+        // Yetkim yok (izleyici): dosyayı bırak, döngüye girme
+        await db.files.update(f.id, { uploaded: true })
+        continue
+      }
+      throw new Error(`Dosya yüklenemedi: ${error.message}`)
+    }
     await db.files.update(f.id, { uploaded: true })
   }
 }
@@ -149,6 +285,26 @@ export function fetchPhoto(id: string, owner: string): Promise<void> {
 
 /* ---------- Gönder ---------- */
 
+let rejected = 0
+
+async function dropOutbox(chunk: { table: string; row_id: string; at: string }[]) {
+  await db.transaction('rw', db.outbox, async () => {
+    for (const c of chunk) {
+      const cur = await db.outbox.get([c.table, c.row_id])
+      if (cur && cur.at === c.at) await db.outbox.delete([c.table, c.row_id])
+    }
+  })
+}
+
+/** Yetkim olmayan değişiklik: buluttaki hali geri getir (yoksa yerelden kaldır). */
+async function revert(t: string, ids: string[]) {
+  const { data } = await supabase.from(REMOTE[t]).select('*').in('id', ids)
+  const got = new Set((data ?? []).map((r: AnyRow) => r.id))
+  if (data?.length) await localTable(t).bulkPut(data as AnyRow[])
+  const gone = ids.filter((id) => !got.has(id))
+  if (gone.length) await localTable(t).bulkDelete(gone)
+}
+
 async function push(uid: string) {
   await uploadFiles(uid)
   const outbox = await db.outbox.toArray()
@@ -166,34 +322,108 @@ async function push(uid: string) {
           const { error } = await supabase.from('user_settings').upsert(rows, { onConflict: 'owner_id,key' })
           if (error) throw new Error(error.message)
         }
-      } else {
-        let rows = (await localTable(t).bulkGet(chunk.map((c) => c.row_id))).filter((r): r is AnyRow => !!r)
-        if (t === 'units') rows = byDepth(rows, allUnits)
-        if (rows.length) {
-          for (let attempt = 0; attempt < 4; attempt++) {
-            const { error } = await supabase.from(REMOTE[t]).upsert(rows.map((r) => toRemote(t, r, uid)))
-            if (!error) break
-            const m = error.message.match(/Could not find the '([\w]+)' column/)
-            if (m && attempt < 3) {
-              missingCols.add(`${t}.${m[1]}`)
-              continue
-            }
-            if (isMissingTable(error.message) || error.code === 'PGRST205') {
-              missingTables.add(REMOTE[t])
-              break
-            }
-            throw new Error(`${REMOTE[t]}: ${error.message}`)
+        await dropOutbox(chunk)
+        continue
+      }
+      let rows = (await localTable(t).bulkGet(chunk.map((c) => c.row_id))).filter((r): r is AnyRow => !!r)
+      if (t === 'units') rows = byDepth(rows, allUnits)
+      const owners = new Map<string, string>()
+      for (const r of rows) owners.set(r.id, await ownerOf(t, r, uid))
+      const send = async (list: AnyRow[]) => supabase.from(REMOTE[t]).upsert(list.map((r) => toRemote(t, r, owners.get(r.id)!)))
+      let skipTable = false
+      if (rows.length) {
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const { error } = await send(rows)
+          if (!error) break
+          const m = error.message.match(/Could not find the '([\w]+)' column/)
+          if (m && attempt < 3) {
+            missingCols.add(`${t}.${m[1]}`)
+            continue
           }
-          if (missingTables.has(REMOTE[t])) break
+          if (isMissingTable(error.message, error.code)) {
+            missingTables.add(REMOTE[t])
+            skipTable = true
+            break
+          }
+          if (isRls(error.message, error.code)) {
+            // Tek tek dene: yetkim olmayanları geri al, olanları gönder
+            const bad: string[] = []
+            for (const r of rows) {
+              const { error: e1 } = await send([r])
+              if (e1 && isRls(e1.message, e1.code)) bad.push(r.id)
+              else if (e1) throw new Error(`${REMOTE[t]}: ${e1.message}`)
+            }
+            if (bad.length) {
+              rejected += bad.length
+              await revert(t, bad)
+            }
+            break
+          }
+          throw new Error(`${REMOTE[t]}: ${error.message}`)
         }
       }
-      // Gönderim sırasında yeniden değişmeyenleri kuyruktan sil
-      await db.transaction('rw', db.outbox, async () => {
-        for (const c of chunk) {
-          const cur = await db.outbox.get([c.table, c.row_id])
-          if (cur && cur.at === c.at) await db.outbox.delete([c.table, c.row_id])
-        }
-      })
+      if (skipTable) break
+      // Henüz gönderilmemiş (local) satırlara bulut sahibini yaz
+      for (const r of rows) if (r.owner_id === 'local') await localTable(t).update(r.id, { owner_id: owners.get(r.id) })
+      await dropOutbox(chunk)
+    }
+  }
+}
+
+/* ---------- Erişimler ---------- */
+
+let purgedThisSession = false
+
+async function refreshAccess(uid: string) {
+  let res = await supabase.from('access_grants').select('owner_id, requester_id, status, role')
+  if (res.error && /role/.test(res.error.message)) res = await supabase.from('access_grants').select('owner_id, requester_id, status')
+  if (res.error) return
+  const access: Record<string, Role> = {}
+  let incoming = 0
+  for (const g of (res.data ?? []) as AnyRow[]) {
+    if (g.requester_id === uid && g.status === 'onaylandi') access[g.owner_id] = (g.role as Role) ?? 'izleyici'
+    if (g.owner_id === uid && g.status === 'bekliyor') incoming++
+  }
+  const prev = state.access
+  const added = Object.keys(access).filter((k) => !(k in prev))
+  const removed = Object.keys(prev).filter((k) => !(k in access))
+  writeLS('sp:access', access)
+  set({ access, incoming })
+
+  // Sahiplerin kullanıcı adları
+  const ids = Object.keys(access)
+  if (ids.length) {
+    const { data } = await supabase.from('profiles').select('id, username').in('id', ids)
+    const owners: Record<string, string> = {}
+    for (const p of (data ?? []) as AnyRow[]) owners[p.id] = p.username
+    writeLS('sp:owners', owners)
+    set({ owners })
+  }
+  if (!state.me) {
+    const { data } = await supabase.from('profiles').select('username').eq('id', uid).maybeSingle()
+    if (data?.username) {
+      writeLS('sp:me', data.username)
+      set({ me: data.username })
+    }
+  }
+
+  // Yeni erişim: o sahibin eski kayıtları da gelsin diye baştan çek
+  if (added.length) {
+    const keys = (await db.settings.toArray()).map((s) => s.key).filter((k) => k.startsWith(`cursor:${uid}:`))
+    await db.settings.bulkDelete(keys)
+  }
+  // Erişimi kalkan sahiplerin verisini cihazdan sil
+  if (removed.length || !purgedThisSession) {
+    purgedThisSession = true
+    const allowed = new Set([uid, 'local', ...Object.keys(access)])
+    for (const t of DATA_TABLES) {
+      const stale = await localTable(t)
+        .filter((r: AnyRow) => !allowed.has(r.owner_id))
+        .primaryKeys()
+      if (stale.length) {
+        await localTable(t).bulkDelete(stale as string[])
+        await db.outbox.bulkDelete(stale.map((id) => [t, id as string] as [string, string]))
+      }
     }
   }
 }
@@ -202,17 +432,16 @@ async function push(uid: string) {
 
 async function pull(uid: string) {
   for (const { remote, local } of PULL) {
+    if (missingTables.has(remote)) continue
     const ck = `cursor:${uid}:${remote}`
     let cursor = ((await db.settings.get(ck))?.value as string) ?? '1970-01-01T00:00:00Z'
     for (let guard = 0; guard < 100; guard++) {
-      const { data, error } = await supabase
-        .from(remote)
-        .select('*')
-        .gt('updated_at', cursor)
-        .order('updated_at', { ascending: true })
-        .limit(1000)
+      let q = supabase.from(remote).select('*').gt('updated_at', cursor)
+      // Ayarlar kişiseldir: paylaşan kişinin ayarları benimkilerin üstüne yazılmasın
+      if (remote === 'user_settings') q = q.eq('owner_id', uid)
+      const { data, error } = await q.order('updated_at', { ascending: true }).limit(1000)
       if (error) {
-        if (isMissingTable(error.message) || error.code === 'PGRST205') {
+        if (isMissingTable(error.message, error.code)) {
           missingTables.add(remote)
           break
         }
@@ -256,14 +485,21 @@ export async function syncNow() {
     return
   }
   running = true
+  rejected = 0
   set({ phase: 'calisiyor', message: '' })
   try {
     do {
       again = false
+      await refreshAccess(uid)
       await push(uid)
       await pull(uid)
     } while (again)
-    set({ phase: 'tamam', pending: await db.outbox.count(), lastOk: new Date().toISOString(), message: '' })
+    set({
+      phase: 'tamam',
+      pending: await db.outbox.count(),
+      lastOk: new Date().toISOString(),
+      message: rejected ? `${rejected} değişiklik yetkin olmadığı için geri alındı.` : '',
+    })
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
     const offline = !navigator.onLine || /fetch|network|Failed/i.test(msg)
@@ -274,7 +510,7 @@ export async function syncNow() {
 }
 
 let timer = 0
-function soon(ms = 1500) {
+export function syncSoon(ms = 1500) {
   window.clearTimeout(timer)
   timer = window.setTimeout(() => void syncNow(), ms)
 }
@@ -285,30 +521,46 @@ export function startSync() {
   started = true
   window.addEventListener('santiye:dirty', () => {
     void db.outbox.count().then((n) => set({ pending: n, phase: state.session ? (navigator.onLine ? 'bekliyor' : 'cevrimdisi') : 'kapali' }))
-    soon()
+    syncSoon()
   })
-  window.addEventListener('online', () => soon(300))
+  window.addEventListener('online', () => syncSoon(300))
   window.addEventListener('offline', () => set({ phase: 'cevrimdisi' }))
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && soon(300))
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && syncSoon(300))
   window.setInterval(() => void syncNow(), 60_000)
 
-  supabase.auth.onAuthStateChange((_ev, session) => {
-    set({ session })
-    if (session && /access_token|error_description/.test(location.hash)) history.replaceState(null, '', location.pathname + '#/')
-    soon(200)
+  supabase.auth.onAuthStateChange((ev, session) => {
+    const prevUid = state.session?.user.id
+    set({ session, ...(ev === 'PASSWORD_RECOVERY' ? { recovery: true } : {}) })
+    if (session && /access_token|error_description/.test(location.hash)) history.replaceState(null, '', location.pathname + (ev === 'PASSWORD_RECOVERY' ? '#/sifre' : '#/'))
+    if (session && session.user.id !== prevUid) {
+      purgedThisSession = false
+      writeLS('sp:me', null)
+      set({ me: null })
+    }
+    syncSoon(200)
   })
-  void supabase.auth.getSession().then(({ data }) => {
-    set({ session: data.session })
-    void syncNow()
-  })
+  void supabase.auth
+    .getSession()
+    .then(({ data }) => {
+      set({ session: data.session, ready: true })
+      void syncNow()
+    })
+    .catch(() => set({ ready: true }))
 }
 
 /** Çıkış: bekleyen kayıt yoksa bu cihazdaki verileri temizler (bulutta kalır). */
-export async function signOut(): Promise<string | null> {
+export async function signOut(force = false): Promise<string | null> {
   const n = await db.outbox.count()
-  if (n > 0) return `${n} kayıt henüz buluta gönderilmedi. İnternete bağlanıp senkronun bitmesini bekle.`
-  await supabase.auth.signOut()
-  await Promise.all([db.units, db.sheets, db.pins, db.checks, db.logs, db.subs, db.files, db.settings].map((t) => t.clear()))
-  set({ session: null, phase: 'kapali', pending: 0 })
+  if (n > 0 && !force) return `${n} kayıt henüz buluta gönderilmedi. İnternete bağlanıp senkronun bitmesini bekle.`
+  await supabase.auth.signOut().catch(() => undefined)
+  await Promise.all([db.units, db.sheets, db.pins, db.checks, db.logs, db.subs, db.files, db.settings, db.mlayers, db.markups, db.outbox].map((t) => t.clear()))
+  for (const k of ['sp:access', 'sp:owners', 'sp:me', 'sp:project', 'sp:recent']) {
+    try {
+      localStorage.removeItem(k)
+    } catch {
+      /* yok say */
+    }
+  }
+  set({ session: null, phase: 'kapali', pending: 0, access: {}, owners: {}, me: null, incoming: 0 })
   return null
 }

@@ -4,6 +4,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { loadPref, pushRecent, savePref, useAll } from './data'
 import { Tree } from './Tree'
 import { PinPanel } from './PinList'
+import { canEditOwner, useSync } from './sync'
+import { ShareBanner, ownerLabel } from './Home'
 import {
   DEFAULT_FOLDERS,
   addCheck,
@@ -98,7 +100,7 @@ function Sheets({ unit }: { unit: Unit }) {
     <section className="card">
       <div className="card-head">
         <h3>Paftalar</h3>
-        <button className="btn small primary" disabled={busy} onClick={() => pick(null)} data-testid="upload-pdf">
+        <button className="btn small primary edit-only" disabled={busy} onClick={() => pick(null)} data-testid="upload-pdf">
           {busy ? 'Kontrol ediliyor…' : '＋ PDF yükle'}
         </button>
         <input ref={ref} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => void upload(e.target.files?.[0])} data-testid="pdf-input" />
@@ -121,7 +123,7 @@ function Sheets({ unit }: { unit: Unit }) {
                   {c ? `${c.red} açık · ${c.yellow} devam · ${c.green} bitti` : 'eksik yok'} · {fmtSize(s.file_size_bytes)}
                 </small>
               </a>
-              <button className="icon-btn" aria-label="Pafta menüsü" onClick={() => setMenu(menu === s.id ? null : s.id)}>
+              <button className="icon-btn edit-only" aria-label="Pafta menüsü" onClick={() => setMenu(menu === s.id ? null : s.id)}>
                 ⋯
               </button>
               {menu === s.id && (
@@ -189,7 +191,7 @@ function Checks({ unit }: { unit: Unit }) {
           Test ve onay <small className="muted">{done}/{list.length}</small>
         </h3>
         <button
-          className="btn small"
+          className="btn small edit-only"
           onClick={async () => {
             const t = prompt('Yeni madde?')?.trim()
             if (t) await addCheck(unit.id, t)
@@ -201,7 +203,7 @@ function Checks({ unit }: { unit: Unit }) {
       {list.length === 0 && (
         <div className="empty-tests">
           <p className="muted">Bu katmanda test listesi yok.</p>
-          <button className="btn dashed" onClick={() => void addDefaultChecks(unit.id)} data-testid="apply-template">
+          <button className="btn dashed edit-only" onClick={() => void addDefaultChecks(unit.id)} data-testid="apply-template">
             Şablon uygula ({template?.length ?? 5} madde)
           </button>
           {template && <small className="muted">{template.join(' · ')}</small>}
@@ -214,7 +216,7 @@ function Checks({ unit }: { unit: Unit }) {
       </ul>
       {list.length > 0 && (
         <button
-          className="link-btn"
+          className="link-btn edit-only"
           onClick={async () => {
             if (!confirm('Bu listedeki madde adları, bundan sonra “Şablon uygula” dediğinde gelecek şablon olsun mu?')) return
             await saveCheckTemplate(list.map((c) => c.title))
@@ -318,7 +320,7 @@ function Logs({ unit }: { unit: Unit }) {
     <section className="card">
       <div className="card-head">
         <h3>Kayıtlar</h3>
-        <button className="btn small primary" onClick={() => setAdding((v) => !v)} data-testid="add-log">
+        <button className="btn small primary edit-only" onClick={() => setAdding((v) => !v)} data-testid="add-log">
           ＋ Kayıt
         </button>
       </div>
@@ -394,6 +396,7 @@ type Tab = 'plan' | 'eksik' | 'test' | 'kayit' | 'alt' | 'tablo'
 export function UnitScreen({ unitId }: { unitId: string }) {
   const unit = useLiveQuery(async () => (await db.units.get(unitId)) ?? null, [unitId])
   const data = useAll()
+  const sync = useSync()
   const [tblGroup, setTblGroup] = useState<'genel' | 'test' | 'kayit' | undefined>(undefined)
   const agg = useMemo(() => (data ? makeAggregator(data) : null), [data])
   const [tab, setTabState] = useState<Tab>(() => loadPref<Tab>('tab', 'plan'))
@@ -412,6 +415,8 @@ export function UnitScreen({ unitId }: { unitId: string }) {
     )
   const t = data.tally(unit.id)
   const kids = data.kids(unit.id)
+  const ro = !canEditOwner(unit.owner_id, sync)
+  const sharedBy = ownerLabel(unit.owner_id, sync)
   const back = unit.parent_id && data.byId.get(unit.parent_id)?.parent_id ? `#/u/${unit.parent_id}` : '#/'
   const TABS: [Tab, string][] = [
     ['plan', 'Plan'],
@@ -422,7 +427,7 @@ export function UnitScreen({ unitId }: { unitId: string }) {
     ['tablo', 'Tablo'],
   ]
   return (
-    <div className="page">
+    <div className={`page${ro ? ' ro' : ''}`}>
       <header className="topbar">
         <a className="icon-btn" href={back} aria-label="Geri">
           ←
@@ -434,6 +439,7 @@ export function UnitScreen({ unitId }: { unitId: string }) {
         <SyncBadge />
       </header>
       <main>
+        {sharedBy && <ShareBanner ro={ro} by={sharedBy} />}
         {(() => {
           const A = agg!(unit.id)
           const pr = progressOf(A)

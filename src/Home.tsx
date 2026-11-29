@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react'
 import { createUnit, deleteUnit, exportBackup, patch, unitDeleteImpact, type Unit } from './db'
 import { loadPref, savePref, useAll, type AllData } from './data'
 import { SyncBadge } from './Account'
+import { canEditOwner, useSync, type SyncState } from './sync'
 import { Tree } from './Tree'
 import { fmtSize } from './util'
 
 export function Home() {
   const data = useAll()
+  const sync = useSync()
   const [pid, setPid] = useState<string | null>(() => loadPref<string | null>('project', null))
   const [switcher, setSwitcher] = useState(false)
   const [q, setQ] = useState('')
@@ -21,6 +23,8 @@ export function Home() {
   }
 
   if (!project) return <Welcome onCreated={choose} />
+  const ro = !canEditOwner(project.owner_id, sync)
+  const sharedBy = ownerLabel(project.owner_id, sync)
 
   const t = data.tally(project.id)
   const waiting = data.waiting(project.id)
@@ -39,15 +43,16 @@ export function Home() {
     : []
 
   return (
-    <div className="page">
+    <div className={`page${ro ? ' ro' : ''}`}>
       <header className="topbar">
         <button className="project-btn" onClick={() => setSwitcher(true)} data-testid="project-switch">
-          <small>Proje</small>
+          <small>{sharedBy ? `${sharedBy} paylaşıyor` : 'Proje'}</small>
           <strong>{project.name} ▾</strong>
         </button>
         <SyncBadge />
       </header>
       <main>
+        {sharedBy && <ShareBanner ro={ro} by={sharedBy} />}
         <label className="search">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <circle cx="11" cy="11" r="7" />
@@ -135,7 +140,7 @@ export function Home() {
           </>
         )}
       </main>
-      {switcher && <ProjectSwitcher data={data} current={project} onChoose={choose} onClose={() => setSwitcher(false)} />}
+      {switcher && <ProjectSwitcher data={data} sync={sync} current={project} onChoose={choose} onClose={() => setSwitcher(false)} />}
     </div>
   )
 }
@@ -171,26 +176,67 @@ function Welcome({ onCreated }: { onCreated: (id: string) => void }) {
           <button className="btn primary" onClick={() => void create()} data-testid="project-create">
             Projeyi oluştur
           </button>
-          <p className="muted small-text">Daha önce kullandıysan sağ üstten giriş yap; projelerin buluttan gelir.</p>
+          <p className="muted small-text">
+            Başkasının projesine bakacaksan <a href="#/paylasim">Paylaşım ve erişim</a> ekranından onun kullanıcı adına istek gönder.
+          </p>
         </section>
       </main>
     </div>
   )
 }
 
+export function ownerLabel(owner: string | null | undefined, sync: SyncState): string | null {
+  const uid = sync.session?.user.id
+  if (!owner || owner === 'local' || owner === uid) return null
+  return sync.owners[owner] ? `@${sync.owners[owner]}` : 'Başka hesap'
+}
+
+export function ShareBanner({ ro, by }: { ro: boolean; by: string }) {
+  return (
+    <div className={`share-banner${ro ? ' ro-banner' : ''}`} data-testid="share-banner">
+      {by} hesabının projesi · {ro ? 'sadece görüntüleme' : 'düzenleme yetkin var'}
+    </div>
+  )
+}
+
 function ProjectSwitcher({
   data,
+  sync,
   current,
   onChoose,
   onClose,
 }: {
   data: AllData
+  sync: SyncState
   current: Unit
   onChoose: (id: string) => void
   onClose: () => void
 }) {
   const [name, setName] = useState('')
-  const projects = data.kids(null)
+  const all = data.kids(null)
+  const mine = all.filter((p) => !ownerLabel(p.owner_id, sync))
+  const shared = all.filter((p) => !!ownerLabel(p.owner_id, sync))
+  const canEditCurrent = !ownerLabel(current.owner_id, sync)
+  const row = (p: Unit) => {
+    const t = data.tally(p.id)
+    const by = ownerLabel(p.owner_id, sync)
+    return (
+      <li key={p.id} className="row clickable" onClick={() => onChoose(p.id)}>
+        <span className="grow">
+          {p.id === current.id ? <b>{p.name} ✓</b> : p.name}
+          {by && (
+            <>
+              <br />
+              <small className="muted">
+                {by} · {canEditOwner(p.owner_id, sync) ? 'düzenleme' : 'görüntüleme'}
+              </small>
+            </>
+          )}
+        </span>
+        {t.red > 0 && <span className="cnt red">{t.red}</span>}
+      </li>
+    )
+  }
   return (
     <div className="sheet-back" onClick={onClose}>
       <div className="bottom-sheet" onClick={(e) => e.stopPropagation()} data-testid="project-sheet">
@@ -200,19 +246,9 @@ function ProjectSwitcher({
             ✕
           </button>
         </div>
-        <ul className="rows">
-          {projects.map((p) => {
-            const t = data.tally(p.id)
-            return (
-              <li key={p.id} className="row clickable" onClick={() => onChoose(p.id)}>
-                <span className="grow">
-                  {p.id === current.id ? <b>{p.name} ✓</b> : p.name}
-                </span>
-                {t.red > 0 && <span className="cnt red">{t.red}</span>}
-              </li>
-            )
-          })}
-        </ul>
+        <h4 className="section-label">PROJELERİM</h4>
+        {mine.length === 0 && <p className="muted small-text">Henüz kendi projen yok.</p>}
+        <ul className="rows">{mine.map(row)}</ul>
         <div className="inline-add">
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Yeni proje adı" aria-label="Yeni proje adı" />
           <button
@@ -226,29 +262,39 @@ function ProjectSwitcher({
             Ekle
           </button>
         </div>
-        <div className="inline-add">
-          <button
-            className="btn grow"
-            onClick={async () => {
-              const n = prompt('Projenin yeni adı?', current.name)?.trim()
-              if (n) await patch<Unit>('units', current.id, { name: n })
-            }}
-          >
-            “{current.name}” adını değiştir
-          </button>
-          <button
-            className="btn danger"
-            onClick={async () => {
-              const i = await unitDeleteImpact(current.id)
-              if (confirm(`“${current.name}” projesi ve içindeki ${i.units} katman, ${i.sheets} pafta, ${i.pins} pim silinsin mi?`)) {
-                await deleteUnit(current.id)
-                onClose()
-              }
-            }}
-          >
-            Sil
-          </button>
-        </div>
+        <h4 className="section-label">BANA PAYLAŞILANLAR</h4>
+        {shared.length === 0 ? (
+          <p className="muted small-text">
+            Başkasının projelerini görmek için <a href="#/paylasim" onClick={onClose}>Paylaşım ve erişim</a> ekranından istek gönder.
+          </p>
+        ) : (
+          <ul className="rows">{shared.map(row)}</ul>
+        )}
+        {canEditCurrent && (
+          <div className="inline-add">
+            <button
+              className="btn grow"
+              onClick={async () => {
+                const n = prompt('Projenin yeni adı?', current.name)?.trim()
+                if (n) await patch<Unit>('units', current.id, { name: n })
+              }}
+            >
+              “{current.name}” adını değiştir
+            </button>
+            <button
+              className="btn danger"
+              onClick={async () => {
+                const i = await unitDeleteImpact(current.id)
+                if (confirm(`“${current.name}” projesi ve içindeki ${i.units} katman, ${i.sheets} pafta, ${i.pins} pim silinsin mi?`)) {
+                  await deleteUnit(current.id)
+                  onClose()
+                }
+              }}
+            >
+              Sil
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )

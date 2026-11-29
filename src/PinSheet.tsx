@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { fetchPhoto } from './sync'
+import { fetchPhoto, getSyncState } from './sync'
 import { addPinPhoto, addSub, alive, db, deletePin, isOverdue, patch, removePinPhoto, setPinStatus, type Pin, type PinStatus } from './db'
 import { shrinkImage, todayStr, trCompare, useObjectUrl } from './util'
 
@@ -21,7 +21,7 @@ const plusDays = (n: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-function Photo({ id, owner, onRemove }: { id: string; owner: string; onRemove: () => void }) {
+function Photo({ id, owner, onRemove, readOnly }: { id: string; owner: string; onRemove: () => void; readOnly?: boolean }) {
   const row = useLiveQuery(() => db.files.get(id).then((r) => r ?? null), [id])
   useEffect(() => {
     if (row === null) void fetchPhoto(id, owner)
@@ -37,7 +37,7 @@ function Photo({ id, owner, onRemove }: { id: string; owner: string; onRemove: (
       {big && (
         <div className="lightbox" onClick={() => setBig(false)}>
           <img src={url} alt="Eksik fotoğrafı" />
-          <button
+          {!readOnly && <button
             className="btn danger"
             onClick={(e) => {
               e.stopPropagation()
@@ -48,7 +48,7 @@ function Photo({ id, owner, onRemove }: { id: string; owner: string; onRemove: (
             }}
           >
             Fotoğrafı sil
-          </button>
+          </button>}
         </div>
       )}
     </>
@@ -56,10 +56,13 @@ function Photo({ id, owner, onRemove }: { id: string; owner: string; onRemove: (
 }
 
 /** Sık kullanılan başlıklar ve taşeronlar: sahada aynı şeyleri tekrar tekrar yazmamak için. */
-function useSuggestions() {
+/** Taşeron listesi pimin sahibine göre: paylaşılan projede o hesabın taşeronları görünür. */
+const sameOwner = (a: string, b: string) => (a === 'local' ? 'me' : a) === (b === 'local' ? 'me' : b) || (a === 'local' && b === getSyncState().session?.user.id) || (b === 'local' && a === getSyncState().session?.user.id)
+
+function useSuggestions(owner: string) {
   return useLiveQuery(async () => {
     const pins = await db.pins.filter(alive).toArray()
-    const subs = await db.subs.filter(alive).toArray()
+    const subs = (await db.subs.filter(alive).toArray()).filter((x) => sameOwner(x.owner_id, owner))
     const titleCount = new Map<string, number>()
     const subCount = new Map<string, number>()
     for (const p of pins) {
@@ -70,11 +73,11 @@ function useSuggestions() {
     const titles = [...titleCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map((x) => x[0])
     const subsSorted = [...subs].sort((a, b) => (subCount.get(b.id) ?? 0) - (subCount.get(a.id) ?? 0) || trCompare(a.name, b.name))
     return { titles, subs: subsSorted }
-  }, [])
+  }, [owner])
 }
 
-export function PinSheet({ pin, place, onClose }: { pin: Pin; place: string; onClose: () => void }) {
-  const sug = useSuggestions()
+export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; place: string; onClose: () => void; readOnly?: boolean }) {
+  const sug = useSuggestions(pin.owner_id)
   const camRef = useRef<HTMLInputElement>(null)
   const galRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
@@ -125,6 +128,8 @@ export function PinSheet({ pin, place, onClose }: { pin: Pin; place: string; onC
           </button>
         </div>
 
+        {readOnly && <p className="ro-note">Sadece görüntüleme yetkin var.</p>}
+        <fieldset className="plain-fieldset" disabled={readOnly}>
         <div className="seg" role="radiogroup" aria-label="Durum">
           {STATUS.map((s) => (
             <button
@@ -140,25 +145,28 @@ export function PinSheet({ pin, place, onClose }: { pin: Pin; place: string; onC
           ))}
         </div>
 
+        </fieldset>
         <div className="field">
           <span>Fotoğraflar</span>
           <div className="thumbs">
             {pin.photo_ids.map((id) => (
-              <Photo key={id} id={id} owner={pin.owner_id} onRemove={() => void removePinPhoto(pin, id)} />
+              <Photo key={id} id={id} owner={pin.owner_id} readOnly={readOnly} onRemove={() => void removePinPhoto(pin, id)} />
             ))}
-            <button className="thumb add" disabled={busy} onClick={() => camRef.current?.click()} aria-label="Kamerayla çek">
+            {!readOnly && <button className="thumb add" disabled={busy} onClick={() => camRef.current?.click()} aria-label="Kamerayla çek">
               {busy ? '…' : <CameraIcon />}
               <small>Kamera</small>
-            </button>
-            <button className="thumb add" disabled={busy} onClick={() => galRef.current?.click()} aria-label="Galeriden seç">
+            </button>}
+            {!readOnly && <button className="thumb add" disabled={busy} onClick={() => galRef.current?.click()} aria-label="Galeriden seç">
               <GalleryIcon />
               <small>Galeri</small>
-            </button>
+            </button>}
+            {readOnly && pin.photo_ids.length === 0 && <small className="muted">Fotoğraf yok</small>}
           </div>
           <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void addPhotos(e.target.files)} />
           <input ref={galRef} type="file" accept="image/*" multiple hidden onChange={(e) => void addPhotos(e.target.files)} data-testid="photo-input" />
           {err && <div className="err-text">{err}</div>}
         </div>
+        <fieldset className="plain-fieldset" disabled={readOnly}>
 
         <label className="field">
           <span>Ne eksik?</span>
@@ -262,7 +270,8 @@ export function PinSheet({ pin, place, onClose }: { pin: Pin; place: string; onC
           {pin.due_date && !pin.closed_at ? ` · Termin: ${fmtDate(pin.due_date)}${pin.due_date < todayStr() ? ' (geçti)' : ''}` : ''}
         </p>
 
-        <button
+        </fieldset>
+        {!readOnly && <button
           className="btn danger"
           onClick={async () => {
             if (confirm(`Eksik #${pin.pin_no} silinsin mi?`)) {
@@ -272,7 +281,7 @@ export function PinSheet({ pin, place, onClose }: { pin: Pin; place: string; onC
           }}
         >
           Pimi sil
-        </button>
+        </button>}
       </div>
     </div>
   )

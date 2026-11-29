@@ -4,6 +4,7 @@ import { loadPref, useAll } from './data'
 import { SyncBadge } from './Account'
 import { trCompare } from './util'
 import { ReportButton } from './Report'
+import { getSyncState } from './sync'
 
 /** Taşeronlar: iletişim bilgisi, açık iş sayısı ve kendine özel rapor. */
 export function SubsScreen() {
@@ -15,7 +16,8 @@ export function SubsScreen() {
   if (!data) return <div className="center-msg">Yükleniyor…</div>
   const projectId = loadPref<string | null>('project', null) ?? data.kids(null)[0]?.id
   const project = projectId ? data.byId.get(projectId) : undefined
-  const subs = [...data.subs.values()].sort((a, b) => trCompare(a.name, b.name))
+  const me = getSyncState().session?.user.id
+  const subs = [...data.subs.values()].filter((x) => x.owner_id === 'local' || x.owner_id === me).sort((a, b) => trCompare(a.name, b.name))
   const ids = projectId ? data.descendants(projectId) : new Set<string>()
   const projPins = data.pins.filter((p) => ids.has(data.pinUnit(p) ?? ''))
   const stat = (id: string) => {

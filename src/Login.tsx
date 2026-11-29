@@ -1,0 +1,198 @@
+import { useEffect, useState } from 'react'
+import { clearRecovery, setRemember, supabase } from './sync'
+
+const trMsg = (m: string) =>
+  /Invalid login/i.test(m)
+    ? 'E-posta ya da şifre hatalı.'
+    : /not confirmed/i.test(m)
+      ? 'E-posta henüz onaylanmamış. Gelen kutundaki (ve gereksiz klasöründeki) bağlantıya tıkla.'
+      : /already registered|already been registered/i.test(m)
+        ? 'Bu e-posta zaten kayıtlı. Giriş yap ya da şifreni sıfırla.'
+        : /Database error saving new user/i.test(m)
+          ? 'Kayıt oluşturulamadı; kullanıcı adı alınmış olabilir. Başka bir ad dene.'
+          : /rate limit|too many/i.test(m)
+            ? 'Çok fazla deneme yapıldı. Birkaç dakika sonra tekrar dene.'
+            : /Password should be/i.test(m)
+              ? 'Şifre en az 6 karakter olmalı.'
+              : /fetch|network/i.test(m)
+                ? 'İnternete bağlanılamadı. Giriş için bir kez internet gerekiyor.'
+                : m
+
+function Logo() {
+  return (
+    <svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true">
+      <rect width="64" height="64" rx="14" fill="#1f2a37" />
+      <path d="M32 12c-8 0-14 6-14 14 0 10 14 26 14 26s14-16 14-26c0-8-6-14-14-14z" fill="#e8590c" />
+      <circle cx="32" cy="26" r="5" fill="#fff" />
+    </svg>
+  )
+}
+
+export function Login() {
+  const [mode, setMode] = useState<'giris' | 'kayit' | 'unuttum'>('giris')
+  const [email, setEmail] = useState('')
+  const [pass, setPass] = useState('')
+  const [show, setShow] = useState(false)
+  const [user, setUser] = useState('')
+  const [userOk, setUserOk] = useState<boolean | null>(null)
+  const [rem, setRem] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+
+  // Kullanıcı adı boş mu? (yazmayı bırakınca kontrol et)
+  useEffect(() => {
+    const u = user.trim().replace(/^@/, '')
+    if (mode !== 'kayit' || u.length < 3) return setUserOk(null)
+    const t = window.setTimeout(async () => {
+      const { data, error } = await supabase.rpc('username_available', { p_username: u })
+      setUserOk(error ? null : Boolean(data))
+    }, 400)
+    return () => window.clearTimeout(t)
+  }, [user, mode])
+
+  const submit = async () => {
+    setMsg(null)
+    const e = email.trim()
+    if (!/^\S+@\S+\.\S+$/.test(e)) return setMsg({ ok: false, text: 'Geçerli bir e-posta yaz.' })
+    if (mode !== 'unuttum' && pass.length < 6) return setMsg({ ok: false, text: 'Şifre en az 6 karakter olmalı.' })
+    const u = user.trim().replace(/^@/, '').toLocaleLowerCase('tr')
+    if (mode === 'kayit' && !/^[a-z0-9_.]{3,30}$/.test(u))
+      return setMsg({ ok: false, text: 'Kullanıcı adı 3–30 karakter olmalı; sadece harf (Türkçe karakter olmadan), rakam, _ ve . kullan.' })
+    if (mode === 'kayit' && userOk === false) return setMsg({ ok: false, text: 'Bu kullanıcı adı alınmış.' })
+    setBusy(true)
+    try {
+      setRemember(rem)
+      const back = location.origin + location.pathname
+      if (mode === 'giris') {
+        const { error } = await supabase.auth.signInWithPassword({ email: e, password: pass })
+        if (error) throw error
+      } else if (mode === 'kayit') {
+        const { data, error } = await supabase.auth.signUp({ email: e, password: pass, options: { data: { username: u }, emailRedirectTo: back } })
+        if (error) throw error
+        if (!data.session) {
+          setMode('giris')
+          setMsg({ ok: true, text: `Hesap oluşturuldu. ${e} adresine gelen onay bağlantısına tıkla, sonra buradan giriş yap.` })
+        }
+      } else {
+        const { error } = await supabase.auth.resetPasswordForEmail(e, { redirectTo: back })
+        if (error) throw error
+        setMsg({ ok: true, text: 'Şifre sıfırlama bağlantısı e-postana gönderildi.' })
+      }
+    } catch (err) {
+      setMsg({ ok: false, text: trMsg(err instanceof Error ? err.message : String(err)) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="login-page">
+      <div className="login-card" data-testid="login">
+        <div className="login-brand">
+          <Logo />
+          <div>
+            <h1>ŞantiyePin</h1>
+            <p className="muted">Eksik takip · test · kalite</p>
+          </div>
+        </div>
+        {mode !== 'unuttum' && (
+          <div className="seg login-tabs" role="tablist">
+            <button role="tab" aria-selected={mode === 'giris'} className={`seg-btn${mode === 'giris' ? ' on dark' : ''}`} onClick={() => (setMode('giris'), setMsg(null))}>
+              Giriş yap
+            </button>
+            <button role="tab" aria-selected={mode === 'kayit'} className={`seg-btn${mode === 'kayit' ? ' on dark' : ''}`} onClick={() => (setMode('kayit'), setMsg(null))} data-testid="tab-signup">
+              Hesap oluştur
+            </button>
+          </div>
+        )}
+        {mode === 'unuttum' && <h2 className="login-h2">Şifremi unuttum</h2>}
+        <form
+          className="add-form"
+          onSubmit={(ev) => {
+            ev.preventDefault()
+            void submit()
+          }}
+        >
+          <label className="field">
+            E-posta
+            <input type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} data-testid="login-email" />
+          </label>
+          {mode === 'kayit' && (
+            <label className="field">
+              Kullanıcı adı (başkaları seni bununla bulur)
+              <div className="prefix-input">
+                <span>@</span>
+                <input value={user} onChange={(e) => setUser(e.target.value)} autoCapitalize="none" autoCorrect="off" placeholder="alp_sef" data-testid="login-user" />
+              </div>
+              {userOk === true && <small className="ok-text">Kullanılabilir</small>}
+              {userOk === false && <small className="err-text">Bu ad alınmış</small>}
+            </label>
+          )}
+          {mode !== 'unuttum' && (
+            <label className="field">
+              Şifre
+              <div className="prefix-input">
+                <input
+                  type={show ? 'text' : 'password'}
+                  autoComplete={mode === 'giris' ? 'current-password' : 'new-password'}
+                  value={pass}
+                  onChange={(e) => setPass(e.target.value)}
+                  data-testid="login-pass"
+                />
+                <button type="button" className="link-btn" onClick={() => setShow((v) => !v)}>
+                  {show ? 'Gizle' : 'Göster'}
+                </button>
+              </div>
+            </label>
+          )}
+          {mode !== 'unuttum' && (
+            <label className="check-line">
+              <input type="checkbox" checked={rem} onChange={(e) => setRem(e.target.checked)} /> Beni hatırla (bu cihazda oturum açık kalsın)
+            </label>
+          )}
+          {msg && <div className={msg.ok ? 'ok-text' : 'err-text'}>{msg.text}</div>}
+          <button className="btn primary" type="submit" disabled={busy} data-testid="login-submit">
+            {busy ? 'Bekle…' : mode === 'giris' ? 'Giriş yap' : mode === 'kayit' ? 'Hesap oluştur' : 'Sıfırlama bağlantısı gönder'}
+          </button>
+          {mode === 'giris' && (
+            <button type="button" className="link-btn" onClick={() => (setMode('unuttum'), setMsg(null))}>
+              Şifremi unuttum
+            </button>
+          )}
+          {mode === 'unuttum' && (
+            <button type="button" className="link-btn" onClick={() => (setMode('giris'), setMsg(null))}>
+              ← Girişe dön
+            </button>
+          )}
+        </form>
+        {!navigator.onLine && <p className="muted small-text">Şu an çevrimdışısın. İlk giriş için internet gerekir; sonra uygulama internetsiz de açılır.</p>}
+      </div>
+    </div>
+  )
+}
+
+export function NewPassword() {
+  const [pass, setPass] = useState('')
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  return (
+    <div className="login-page">
+      <div className="login-card">
+        <h2 className="login-h2">Yeni şifre belirle</h2>
+        <input type="password" autoComplete="new-password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="En az 6 karakter" aria-label="Yeni şifre" />
+        {msg && <div className={msg.ok ? 'ok-text' : 'err-text'}>{msg.text}</div>}
+        <button
+          className="btn primary"
+          onClick={async () => {
+            if (pass.length < 6) return setMsg({ ok: false, text: 'Şifre en az 6 karakter olmalı.' })
+            const { error } = await supabase.auth.updateUser({ password: pass })
+            if (error) return setMsg({ ok: false, text: trMsg(error.message) })
+            clearRecovery()
+            location.hash = '#/'
+          }}
+        >
+          Kaydet
+        </button>
+      </div>
+    </div>
+  )
+}

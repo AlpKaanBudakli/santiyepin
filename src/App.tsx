@@ -5,6 +5,9 @@ import { PinListScreen } from './PinList'
 import { SubsScreen } from './Subs'
 import { TableScreen } from './Table'
 import { SheetScreen } from './SheetScreen'
+import { ShareScreen } from './Share'
+import { Login, NewPassword } from './Login'
+import { useSync } from './sync'
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { err: Error | null }> {
   state = { err: null as Error | null }
@@ -39,9 +42,11 @@ type Route =
   | { name: 'list'; id: string; filter: string; sub: string | null }
   | { name: 'subs' }
   | { name: 'table'; id: string }
+  | { name: 'share' }
 
 function parse(hash: string): Route {
   if (/^#\/t\b/.test(hash)) return { name: 'subs' }
+  if (/^#\/paylasim\b/.test(hash)) return { name: 'share' }
   const x = hash.match(/^#\/x\/([\w-]+)/)
   if (x) return { name: 'table', id: x[1] }
   const m = hash.match(/^#\/(u|s|e)\/([\w-]+)(?:\/([\w-]+))?(?:\/([\w-]+))?/)
@@ -52,15 +57,21 @@ function parse(hash: string): Route {
 }
 
 export function App() {
+  const sync = useSync()
   const [route, setRoute] = useState<Route>(() => parse(location.hash))
   useEffect(() => {
     const on = () => setRoute(parse(location.hash))
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
+  if (!sync.ready) return <div className="center-msg">ŞantiyePin açılıyor…</div>
+  if (sync.recovery) return <NewPassword />
+  if (!sync.session) return <Login />
   return (
     <ErrorBoundary key={location.hash}>
-      {route.name === 'sheet' ? (
+      {route.name === 'share' ? (
+        <ShareScreen />
+      ) : route.name === 'sheet' ? (
         <SheetScreen sheetId={route.id} pinId={route.pin} />
       ) : route.name === 'unit' ? (
         <UnitScreen unitId={route.id} />

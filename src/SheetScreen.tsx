@@ -7,6 +7,8 @@ import { PinSheet } from './PinSheet'
 import { FilterBar, applyFilter, type PinFilter } from './filters'
 import { loadPref, savePref } from './data'
 import { SyncBadge } from './Account'
+import { canEditOwner, useSync } from './sync'
+import { ShareBanner, ownerLabel } from './Home'
 
 interface Vis {
   pins: boolean
@@ -42,6 +44,7 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
   const [activeLayer, setActiveLayer] = useState<string | null>(null)
   const undo = useRef<string[]>([])
   const viewer = useRef<ViewerHandle>(null)
+  const sync = useSync()
 
   const setFilter = (f: PinFilter) => (setFilterState(f), savePref('planFilter', f))
   const setVis = (v: Vis) => (setVisState(v), savePref('vis:' + sheetId, v))
@@ -50,6 +53,8 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
   if (sheet === undefined) return <div className="center-msg">Yükleniyor…</div>
   if (!sheet || sheet.deleted_at) return <div className="center-msg">Pafta bulunamadı.</div>
 
+  const ro = !canEditOwner(sheet.owner_id, sync)
+  const sharedBy = ownerLabel(sheet.owner_id, sync)
   const layerOn = (l: MarkLayer) => vis.layers[l.id] !== false
   const shown = vis.pins ? applyFilter(pins, filter) : []
   const sel = pins.find((p) => p.id === selId) ?? null
@@ -77,7 +82,7 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
   }
 
   return (
-    <div className="sheet-screen">
+    <div className={`sheet-screen${ro ? ' ro' : ''}`}>
       <header className="topbar">
         <a className="icon-btn" href={back} aria-label="Geri">
           ←
@@ -98,6 +103,7 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
         <SyncBadge />
       </header>
 
+      {sharedBy && <ShareBanner ro={ro} by={sharedBy} />}
       {vis.pins && !drawing && (
         <div className="sheet-filters">
           <FilterBar value={filter} onChange={setFilter} pins={pins} />
@@ -117,7 +123,7 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
           pdfVisibility={vis.pdf}
           onPdfLayers={setPdfLayers}
           onAddPin={async (x, y) => {
-            if (drawing) return
+            if (drawing || ro) return
             const p = await addPin(sheet.id, x, y)
             if (!vis.pins) setVis({ ...vis, pins: true })
             setAddMode(false)
@@ -184,17 +190,17 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
           <button className="btn" onClick={() => setList(true)} data-testid="pin-list-btn">
             Liste ({sorted.length})
           </button>
-          <button className="btn" onClick={() => void startDrawing()} data-testid="draw-btn">
+          <button className="btn edit-only" onClick={() => void startDrawing()} data-testid="draw-btn">
             ✎ Çiz
           </button>
-          <button className={`btn grow ${addMode ? 'warn' : 'primary'}`} onClick={() => setAddMode((v) => !v)} data-testid="add-pin">
+          <button className={`btn grow edit-only ${addMode ? 'warn' : 'primary'}`} onClick={() => setAddMode((v) => !v)} data-testid="add-pin">
             {addMode ? 'Vazgeç' : '＋ Eksik'}
           </button>
         </footer>
       )}
-      {!addMode && !drawing && pins.length === 0 && <div className="first-hint">İpucu: plana parmağını basılı tutarak da eksik ekleyebilirsin.</div>}
+      {!ro && !addMode && !drawing && pins.length === 0 && <div className="first-hint">İpucu: plana parmağını basılı tutarak da eksik ekleyebilirsin.</div>}
 
-      {sel && <PinSheet key={sel.id} pin={sel} place={`${unit?.name ?? ''} · ${sheet.code}`} onClose={() => setSelId(null)} />}
+      {sel && <PinSheet key={sel.id} pin={sel} readOnly={ro} place={`${unit?.name ?? ''} · ${sheet.code}`} onClose={() => setSelId(null)} />}
 
       {panel && (
         <LayersPanel
@@ -207,6 +213,7 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
           activeId={active?.id ?? null}
           setActive={setActiveLayer}
           sheetId={sheet.id}
+          readOnly={ro}
           onClose={() => setPanel(false)}
         />
       )}
@@ -265,6 +272,7 @@ function LayersPanel({
   activeId,
   setActive,
   sheetId,
+  readOnly,
   onClose,
 }: {
   layers: MarkLayer[]
@@ -276,6 +284,7 @@ function LayersPanel({
   activeId: string | null
   setActive: (id: string) => void
   sheetId: string
+  readOnly: boolean
   onClose: () => void
 }) {
   const [name, setName] = useState('')
@@ -316,7 +325,7 @@ function LayersPanel({
                 {l.name} <small className="muted">· {n} çizim</small>
                 {activeId === l.id && <small className="active-tag">çizim buraya</small>}
               </button>
-              <button className="icon-btn" onClick={() => setMenu(menu === l.id ? null : l.id)} aria-label="Katman menüsü">
+              <button className="icon-btn edit-only" onClick={() => setMenu(menu === l.id ? null : l.id)} aria-label="Katman menüsü">
                 ⋯
               </button>
               {menu === l.id && (
@@ -349,7 +358,7 @@ function LayersPanel({
             </div>
           )
         })}
-        <div className="inline-add">
+        <div className={`inline-add${readOnly ? ' hidden' : ''}`}>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Yeni katman (örn. Elektrik notları)" aria-label="Yeni katman adı" data-testid="layer-new" />
           <button
             className="btn primary"
