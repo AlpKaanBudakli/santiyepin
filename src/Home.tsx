@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { awaitingApproval, createUnit, deleteUnit, patch, unitDeleteImpact, type Unit } from './db'
 import { loadPref, savePref, useAll, type AllData } from './data'
-import { canEditOwner, useSync, type SyncState } from './sync'
+import { canEditOwner, canSeeOwner, useSync, type SyncState } from './sync'
 import { Icon, StatusGlyph } from './Icon'
 import { createSampleProject } from './sample'
 import { TasksCard } from './Tasks'
@@ -106,9 +106,11 @@ export function Home() {
             )}
             </div>
             <div className="home-side">
-            <div className="ga-tasks">
-              <TasksCard data={data} projectId={project.id} ro={ro} />
-            </div>
+            {canSeeOwner(project.owner_id, sync, 'yapilacak', project.id) && (
+              <div className="ga-tasks">
+                <TasksCard data={data} projectId={project.id} ro={!canEditOwner(project.owner_id, sync, 'yapilacak', project.id)} />
+              </div>
+            )}
             <div className="ga-onb">
               <Onboarding data={data} project={project} onPick={() => setPicker('add')} ro={ro} />
             </div>

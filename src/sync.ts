@@ -2,6 +2,7 @@ import { createClient, type Session } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
 import { SUPABASE_KEY, SUPABASE_URL } from './config'
 import { db, type Doc, type FileRow, type Sheet } from './db'
+import { scopeAllows, type ModuleKey, type Scope } from './scopes'
 
 /* ---------- "Beni hatırla": oturum kalıcı mı, yalnızca bu açılışlık mı ---------- */
 
@@ -68,6 +69,8 @@ export interface SyncState {
   lastOk: string | null
   /** Bana erişim verenler: sahip id -> yetkim */
   access: Record<string, Role>
+  /** Bana erişim verenler: sahip id -> sınırlar (projeler, bölümler, süre) */
+  scopes: Record<string, Scope>
   /** Sahip id -> kullanıcı adı */
   owners: Record<string, string>
   /** Bana gelen, onay bekleyen istek sayısı */
@@ -104,6 +107,7 @@ let state: SyncState = {
   message: '',
   lastOk: null,
   access: readLS('sp:access', {}),
+  scopes: readLS('sp:scopes', {}),
   owners: readLS('sp:owners', {}),
   incoming: 0,
   me: readLS('sp:me', null),
@@ -133,16 +137,27 @@ export function setGuest(v: boolean) {
   set({ guest: v })
 }
 
-/** Bu sahibin verisini düzenleyebilir miyim? ('local' = henüz gönderilmemiş, benim) */
-export function canEditOwner(owner: string | null | undefined, s: SyncState = state) {
+/** Bu sahibin verisini düzenleyebilir miyim? ('local' = henüz gönderilmemiş, benim)
+ *  module/project verilirse, izin sınırları (hangi bölüm, hangi proje) da kontrol edilir. */
+export function canEditOwner(owner: string | null | undefined, s: SyncState = state, module?: ModuleKey | null, project?: string | null) {
   if (!owner || owner === 'local') return true
   const uid = s.session?.user.id
   if (!uid || owner === uid) return true
-  return s.access[owner] === 'duzenleyici'
+  if (s.access[owner] !== 'duzenleyici') return false
+  const sc = s.scopes[owner]
+  return !sc || scopeAllows(sc, module, project)
 }
-export function useCanEdit(owner: string | null | undefined) {
+export function useCanEdit(owner: string | null | undefined, module?: ModuleKey | null, project?: string | null) {
   const s = useSync()
-  return canEditOwner(owner, s)
+  return canEditOwner(owner, s, module, project)
+}
+/** Bu sahibin bu bölümü (ve projesi) benimle paylaşılmış mı? Kendi verim için her zaman evet. */
+export function canSeeOwner(owner: string | null | undefined, s: SyncState, module?: ModuleKey | null, project?: string | null) {
+  if (!owner || owner === 'local') return true
+  const uid = s.session?.user.id
+  if (!uid || owner === uid) return true
+  const sc = s.scopes[owner]
+  return sc ? scopeAllows(sc, module, project) : owner in s.access
 }
 
 /* ---------- Tablo eşlemesi (yerel -> bulut) ---------- */
@@ -430,20 +445,43 @@ async function push(uid: string) {
 let purgedThisSession = false
 
 async function refreshAccess(uid: string) {
-  let res = await supabase.from('access_grants').select('owner_id, requester_id, status, role')
+  let res = await supabase.from('access_grants').select('owner_id, requester_id, status, role, projects, modules, expires_at')
+  if (res.error && /projects|modules|expires_at/.test(res.error.message)) res = await supabase.from('access_grants').select('owner_id, requester_id, status, role')
   if (res.error && /role/.test(res.error.message)) res = await supabase.from('access_grants').select('owner_id, requester_id, status')
   if (res.error) return
   const access: Record<string, Role> = {}
+  const scopes: Record<string, Scope> = {}
   let incoming = 0
+  const now = Date.now()
   for (const g of (res.data ?? []) as AnyRow[]) {
-    if (g.requester_id === uid && g.status === 'onaylandi') access[g.owner_id] = (g.role as Role) ?? 'izleyici'
+    if (g.requester_id === uid && g.status === 'onaylandi' && !(g.expires_at && new Date(g.expires_at).getTime() <= now)) {
+      access[g.owner_id] = (g.role as Role) ?? 'izleyici'
+      scopes[g.owner_id] = { role: access[g.owner_id], projects: g.projects ?? null, modules: g.modules ?? null, expires_at: g.expires_at ?? null }
+    }
     if (g.owner_id === uid && g.status === 'bekliyor') incoming++
   }
   const prev = state.access
+  const prevScopes = state.scopes
   const added = Object.keys(access).filter((k) => !(k in prev))
   const removed = Object.keys(prev).filter((k) => !(k in access))
+  // Sınırları değişen sahipler: cihazdaki kopyaları silinir, izin verilenler baştan çekilir
+  const changed = Object.keys(scopes).filter((k) => k in prevScopes && JSON.stringify(prevScopes[k]) !== JSON.stringify(scopes[k]))
   writeLS('sp:access', access)
-  set({ access, incoming })
+  writeLS('sp:scopes', scopes)
+  set({ access, scopes, incoming })
+  if (changed.length) {
+    for (const t of DATA_TABLES) {
+      const stale = await localTable(t)
+        .filter((r: AnyRow) => changed.includes(r.owner_id))
+        .primaryKeys()
+      if (stale.length) {
+        await localTable(t).bulkDelete(stale as string[])
+        await db.outbox.bulkDelete(stale.map((id) => [t, id as string] as [string, string]))
+      }
+    }
+    await dropOrphanFiles()
+    added.push(...changed)
+  }
 
   // Sahiplerin kullanıcı adları
   const ids = Object.keys(access)
@@ -471,16 +509,29 @@ async function refreshAccess(uid: string) {
   if (removed.length || !purgedThisSession) {
     purgedThisSession = true
     const allowed = new Set([uid, 'local', ...Object.keys(access)])
+    let purged = false
     for (const t of DATA_TABLES) {
       const stale = await localTable(t)
         .filter((r: AnyRow) => !allowed.has(r.owner_id))
         .primaryKeys()
       if (stale.length) {
+        purged = true
         await localTable(t).bulkDelete(stale as string[])
         await db.outbox.bulkDelete(stale.map((id) => [t, id as string] as [string, string]))
       }
     }
+    if (purged) await dropOrphanFiles()
   }
+}
+
+/** Artık hiçbir kayda bağlı olmayan (erişimi kalkmış) pafta, fotoğraf ve belge kopyalarını cihazdan siler */
+async function dropOrphanFiles() {
+  const keep = new Set<string>()
+  for (const s of await db.sheets.toArray()) keep.add(s.id)
+  for (const d of await db.docs.toArray()) keep.add(d.id)
+  for (const p of await db.pins.toArray()) for (const id of [...p.photo_ids, ...(p.close_photo_ids ?? [])]) keep.add(id)
+  const gone = (await db.files.toArray()).filter((f) => f.uploaded && !keep.has(f.id)).map((f) => f.id)
+  if (gone.length) await db.files.bulkDelete(gone)
 }
 
 /* ---------- Al ---------- */
@@ -612,7 +663,7 @@ export async function signOut(force = false): Promise<string | null> {
   if (n > 0 && !force) return `${n} kayıt henüz buluta gönderilmedi. İnternete bağlanıp senkronun bitmesini bekle.`
   await supabase.auth.signOut().catch(() => undefined)
   await Promise.all([db.units, db.sheets, db.pins, db.checks, db.logs, db.subs, db.files, db.settings, db.mlayers, db.markups, db.dfolders, db.docs, db.tasks, db.outbox].map((t) => t.clear()))
-  for (const k of ['sp:access', 'sp:owners', 'sp:me', 'sp:project', 'sp:recent']) {
+  for (const k of ['sp:access', 'sp:scopes', 'sp:owners', 'sp:me', 'sp:project', 'sp:recent']) {
     try {
       localStorage.removeItem(k)
     } catch {
@@ -620,6 +671,6 @@ export async function signOut(force = false): Promise<string | null> {
     }
   }
   writeLS('sp:guest', false)
-  set({ session: null, phase: 'kapali', pending: 0, access: {}, owners: {}, me: null, incoming: 0, guest: false })
+  set({ session: null, phase: 'kapali', pending: 0, access: {}, scopes: {}, owners: {}, me: null, incoming: 0, guest: false })
   return null
 }

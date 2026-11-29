@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { loadPref, pushRecent, savePref, useAll } from './data'
 import { Tree } from './Tree'
 import { PinPanel } from './PinList'
-import { canEditOwner, useSync } from './sync'
+import { canEditOwner, canSeeOwner, useSync } from './sync'
 import { ShareBanner, ownerLabel } from './Home'
 import {
   DEFAULT_FOLDERS,
@@ -422,13 +422,17 @@ export function UnitScreen({ unitId }: { unitId: string }) {
   const ro = !canEditOwner(unit.owner_id, sync)
   const sharedBy = ownerLabel(unit.owner_id, sync)
   const back = unit.parent_id && data.byId.get(unit.parent_id)?.parent_id ? `#/u/${unit.parent_id}` : '#/'
-  const TABS: [Tab, string][] = [
-    ['plan', 'Plan'],
-    ['eksik', `Eksikler${t.red + t.yellow ? ` (${t.red + t.yellow})` : ''}`],
-    ['test', 'Testler'],
-    ['kayit', 'Kayıtlar'],
-    ['tablo', 'Tablo'],
+  const proj = data.rootOf(unit.id)
+  const see = (m: 'plan' | 'test' | 'kayit') => canSeeOwner(unit.owner_id, sync, m, proj)
+  const ALL_TABS: [Tab, string, boolean][] = [
+    ['plan', 'Plan', see('plan')],
+    ['eksik', `Eksikler${t.red + t.yellow ? ` (${t.red + t.yellow})` : ''}`, see('plan')],
+    ['test', 'Testler', see('test')],
+    ['kayit', 'Kayıtlar', see('kayit')],
+    ['tablo', 'Tablo', true],
   ]
+  const TABS: [Tab, string][] = ALL_TABS.filter((x) => x[2]).map(([k, l]) => [k, l])
+  const shownTab: Tab = TABS.some(([k]) => k === tab) ? tab : (TABS[0]?.[0] ?? 'tablo')
   return (
     <div className={`page${ro ? ' ro' : ''}`}>
       <header className="topbar">
@@ -488,16 +492,16 @@ export function UnitScreen({ unitId }: { unitId: string }) {
         {kidsEdit && <Tree data={data} rootId={unit.id} rootLabel={`${unit.name} içine bölüm ekle`} />}
         <nav className="tabs" role="tablist">
           {TABS.map(([k, l]) => (
-            <button key={k} role="tab" aria-selected={tab === k} className={`tab${tab === k ? ' on' : ''}`} onClick={() => (setTblGroup(undefined), setTab(k))} data-testid={`tab-${k}`}>
+            <button key={k} role="tab" aria-selected={shownTab === k} className={`tab${shownTab === k ? ' on' : ''}`} onClick={() => (setTblGroup(undefined), setTab(k))} data-testid={`tab-${k}`}>
               {l}
             </button>
           ))}
         </nav>
-        {tab === 'plan' && <Sheets unit={unit} />}
-        {tab === 'eksik' && <PinPanel data={data} rootId={unit.id} title={data.byId.get(data.rootOf(unit.id))?.name ?? ''} />}
-        {tab === 'test' && <Checks unit={unit} />}
-        {tab === 'kayit' && <Logs unit={unit} />}
-        {tab === 'tablo' && <TablePanel key={tblGroup ?? 'x'} data={data} rootId={unit.id} initialGroup={tblGroup} />}
+        {shownTab === 'plan' && <Sheets unit={unit} />}
+        {shownTab === 'eksik' && <PinPanel data={data} rootId={unit.id} title={data.byId.get(data.rootOf(unit.id))?.name ?? ''} />}
+        {shownTab === 'test' && <Checks unit={unit} />}
+        {shownTab === 'kayit' && <Logs unit={unit} />}
+        {shownTab === 'tablo' && <TablePanel key={tblGroup ?? 'x'} data={data} rootId={unit.id} initialGroup={tblGroup} />}
       </main>
     </div>
   )

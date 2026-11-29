@@ -2,10 +2,10 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { addTask, alive, db, patch, softDelete, toggleTask, type Task } from './db'
 import { useAll, type AllData } from './data'
-import { BottomSheet } from './Files'
+import { BottomSheet, NotShared } from './Files'
 import { Icon } from './Icon'
 import { CloudButton, useProjectId } from './Shell'
-import { useCanEdit } from './sync'
+import { canSeeOwner, useCanEdit, useSync } from './sync'
 import { todayStr, trCompare } from './util'
 
 /* ---------- Tarih yardımcıları ---------- */
@@ -184,12 +184,14 @@ export function TasksScreen() {
   const data = useAll()
   const tasks = useTasks(pid ?? null)
   const project = pid ? data?.byId.get(pid) : null
-  const canEdit = useCanEdit(project?.owner_id)
+  const canEdit = useCanEdit(project?.owner_id, 'yapilacak', pid)
+  const sync = useSync()
   const [open, setOpen] = useState<Task | null>(null)
   const [showDone, setShowDone] = useState(false)
   const undo = useUndo()
 
   if (pid === undefined || !tasks || !data) return <div className="center-msg">Yükleniyor…</div>
+  if (project && !canSeeOwner(project.owner_id, sync, 'yapilacak', project.id)) return <NotShared title="Yapılacaklar" what="Bu projenin iş listesi" />
   const today = todayStr()
   const groups = new Map<Bucket, Task[]>()
   for (const t of tasks) {

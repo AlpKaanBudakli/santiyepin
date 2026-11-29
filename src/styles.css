@@ -938,3 +938,17 @@ body { -webkit-font-smoothing: antialiased; }
 @media (min-width: 1024px) { .toast { bottom: 28px; left: calc(50% + var(--side-w) / 2); } .tasks-page main { max-width: 860px; } }
 .section-head { gap: 10px; flex-wrap: wrap; }
 .task-group .section-head .link-btn { padding: 4px 0; }
+
+/* ---------- Erişim sınırları ---------- */
+.scope-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.scope-tag { background: var(--soft); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; font-size: .75rem; font-weight: 600; color: var(--text-2); }
+.scope-tag.late { background: var(--late-bg); color: var(--late-ink); border-color: transparent; }
+.scope-tag.wide { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-line); }
+.grant.expired { opacity: .7; }
+.scope-list { display: flex; flex-direction: column; max-height: 200px; overflow-y: auto; margin: 0 0 4px; }
+.check-line.indent { padding-left: 26px; }
+.check-line.disabled { opacity: .65; }
+.check-line small { font-weight: 400; }
+.scope-preview { margin: 14px 0 6px; padding: 10px; border: 1px dashed var(--line); border-radius: 12px; }
+.bottom-sheet .check-line { padding: 7px 0; align-items: flex-start; }
+.bottom-sheet .check-line input { width: auto; margin-top: 3px; }

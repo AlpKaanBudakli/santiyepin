@@ -21,7 +21,7 @@ import { loadPref, savePref } from './data'
 import { Icon } from './Icon'
 import { openPdfBlob } from './pdf'
 import { shareOrDownload } from './Report'
-import { cloudUsage, fetchDocFile, useCanEdit, useSync } from './sync'
+import { canSeeOwner, cloudUsage, fetchDocFile, useCanEdit, useSync } from './sync'
 import { fmtSize, shrinkImage, trCompare, useObjectUrl } from './util'
 
 /* ---------- Ortak yardımcılar ---------- */
@@ -127,7 +127,7 @@ export function FilesScreen({ projectId, folderId }: { projectId: string; folder
   const folders = useLiveQuery(() => db.dfolders.where('project_id').equals(projectId).filter(alive).toArray(), [projectId])
   const docs = useLiveQuery(() => db.docs.where('project_id').equals(projectId).filter(alive).toArray(), [projectId])
   const local = useLiveQuery(async () => new Set((await db.files.where('kind').equals('doc').primaryKeys()) as string[]), [])
-  const canEdit = useCanEdit(project?.owner_id)
+  const canEdit = useCanEdit(project?.owner_id, 'dosya', projectId)
   const sync = useSync()
   const [q, setQ] = useState('')
   const [sheet, setSheet] = useState<Sheet | null>(null)
@@ -146,6 +146,7 @@ export function FilesScreen({ projectId, folderId }: { projectId: string; folder
   if (project === undefined || !folders || !docs || !local) return <div className="center-msg">Yükleniyor…</div>
   if (!project) return <div className="center-msg">Proje bulunamadı. <a href="#/">Ana ekran</a></div>
 
+  if (!canSeeOwner(project.owner_id, sync, 'dosya', projectId)) return <NotShared title="Dosyalar" what="Bu projenin dosyaları" />
   const folder = folderId ? byId.get(folderId) ?? null : null
   const chain: DocFolder[] = []
   for (let f = folder; f && chain.length < 30; f = f.parent_id ? byId.get(f.parent_id) ?? null : null) chain.unshift(f)
@@ -990,6 +991,28 @@ function ImageView({ doc, blob, onClose }: { doc: Doc; blob: Blob; onClose: () =
         </button>
       </div>
       {url && <img src={url} alt={doc.name} onClick={(e) => e.stopPropagation()} />}
+    </div>
+  )
+}
+
+/** Paylaşılan projede izin verilmeyen bölüm */
+export function NotShared({ title, what }: { title: string; what: string }) {
+  return (
+    <div className="page">
+      <header className="topbar">
+        <a className="icon-btn" href="#/" aria-label="Geri">
+          ←
+        </a>
+        <div className="top-title">
+          <strong>{title}</strong>
+        </div>
+      </header>
+      <main>
+        <div className="empty-box">
+          <Icon name="alert" size={36} />
+          <p className="small-text">{what} seninle paylaşılmadı. Proje sahibinden erişim sınırlarını genişletmesini isteyebilirsin.</p>
+        </div>
+      </main>
     </div>
   )
 }
