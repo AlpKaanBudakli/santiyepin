@@ -16,7 +16,10 @@ const KEY = 'calcHistory'
 
 /** Ekranda eksi işareti: − (kopyalamada düz - kullanılır) */
 const show = (x: number) => fmt(x).replace(/^-/, '−')
-const isOp = (c: string | undefined) => !!c && '+-*/'.includes(c)
+const isOp = (c: string | undefined) => !!c && '+-*/^'.includes(c)
+const FN = ['asin', 'acos', 'atan', 'sqrt', 'sin', 'cos', 'tan', 'log', 'ln']
+/** Sayı ya da kapanan bir şeyle mi bitiyor (ardından ², %, ) gelebilir) */
+const endsValue = (e: string) => /([0-9.%)]|pi)$/.test(e)
 /** Bir sayıyı ifadeye yazarken kullanılacak biçim (iç gösterim: nokta ondalık) */
 const raw = (x: number) => String(x)
 
@@ -27,6 +30,8 @@ export function CalculatorScreen() {
   const [hist, setHist] = useState<Entry[]>(() => loadPref<Entry[]>(KEY, []))
   const [showHist, setShowHist] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [sci, setSciState] = useState<boolean>(() => loadPref('calcSci', false))
+  const setSci = (v: boolean) => (setSciState(v), savePref('calcSci', v))
 
   const live = done === null ? preview(expr) : done
 
@@ -35,7 +40,8 @@ export function CalculatorScreen() {
       setErr('')
       setCopied(false)
       // "=" sonrası: rakam yazılırsa yeni işlem, işleç yazılırsa sonuçla devam
-      const start = done !== null ? (/[0-9.]/.test(k) ? '' : raw(done)) : expr
+      const fresh = /^[0-9.]$/.test(k) || k === '(' || k === 'pi' || FN.includes(k)
+      const start = done !== null ? (fresh ? '' : raw(done)) : expr
       setDone(null)
       setExpr(next(start, k))
     },
@@ -43,9 +49,17 @@ export function CalculatorScreen() {
   )
   function next(e: string, k: string): string {
         const last = e[e.length - 1]
+        const open = (e.match(/\(/g) ?? []).length - (e.match(/\)/g) ?? []).length
+        if (FN.includes(k)) return e + k + '('
+        if (k === '(') return e + '('
+        if (k === ')') return open > 0 && endsValue(e) ? e + ')' : e
+        if (k === 'pi') return e + 'pi'
+        if (k === 'x2') return endsValue(e) ? e + '^2' : e
+        if (k === 'inv') return e ? `1/(${e})` : e
+        if (k === '^') return endsValue(e) ? e + '^' : e
         if (/[0-9]/.test(k)) return e === '0' ? k : e + k
         if (k === '.') {
-          const num = e.split(/[+\-*/%]/).pop() ?? ''
+          const num = e.split(/[^0-9.]/).pop() ?? ''
           if (num.includes('.')) return e
           return e + (num === '' ? '0.' : '.')
         }
@@ -59,7 +73,7 @@ export function CalculatorScreen() {
           }
           return e + k
         }
-        if (k === '%') return e === '' || isOp(last) || last === '%' ? e : e + '%'
+        if (k === '%') return endsValue(e) && last !== '%' ? e + '%' : e
         if (k === '±') {
           const m = e.match(/(^|[+\-*/])(-?)(\d*\.?\d*%?)$/)
           if (!m || m[3] === '') return e
@@ -78,7 +92,13 @@ export function CalculatorScreen() {
       setDone(null)
       return
     }
-    setExpr((e) => e.slice(0, -1))
+    setExpr((e) => {
+      // fonksiyonu ve π'yi tek seferde sil
+      const fn = FN.find((f) => e.endsWith(f + '('))
+      if (fn) return e.slice(0, -(fn.length + 1))
+      if (e.endsWith('pi')) return e.slice(0, -2)
+      return e.slice(0, -1)
+    })
   }, [done])
 
   const clear = useCallback(() => {
@@ -90,10 +110,14 @@ export function CalculatorScreen() {
   const equals = useCallback(() => {
     if (!expr || done !== null) return
     try {
-      const r = calc(expr.replace(/[+\-*/]+$/, ''))
+      let e = expr.replace(/[+\-*/^(]+$/, '')
+      const open = (e.match(/\(/g) ?? []).length - (e.match(/\)/g) ?? []).length
+      if (open > 0) e += ')'.repeat(open)
+      const r = calc(e)
+      setExpr(e)
       setDone(r)
-      if (/[+\-*/%]/.test(expr.replace(/^-/, ''))) {
-        const next = [{ expr: expr.replace(/[+\-*/]+$/, ''), result: r, at: Date.now() }, ...hist].slice(0, MAX)
+      if (/[+\-*/%^(a-z]/.test(e.replace(/^-/, ''))) {
+        const next = [{ expr: e, result: r, at: Date.now() }, ...hist].slice(0, MAX)
         setHist(next)
         savePref(KEY, next)
       }
@@ -114,6 +138,7 @@ export function CalculatorScreen() {
       else if (k === '+' || k === '-' || k === '*' || k === '/') input(k)
       else if (k === 'x' || k === 'X') input('*')
       else if (k === '%') input('%')
+      else if (k === '(' || k === ')' || k === '^') input(k)
       else if (k === 'Enter' || k === '=') equals()
       else if (k === 'Backspace') back()
       else if (k === 'Escape' || k === 'Delete') clear()
@@ -162,6 +187,23 @@ export function CalculatorScreen() {
     { k: '0', label: '0' },
     { k: '.', label: ',', aria: 'Virgül' },
     { k: '=', label: '=', cls: 'eq', aria: 'Eşittir' },
+  ]
+  const sciKeys: { k: string; label: React.ReactNode; aria: string }[] = [
+    { k: '(', label: '(', aria: 'Parantez aç' },
+    { k: ')', label: ')', aria: 'Parantez kapat' },
+    { k: 'sqrt', label: '√', aria: 'Karekök' },
+    { k: 'x2', label: 'x²', aria: 'Kare' },
+    { k: '^', label: 'xʸ', aria: 'Üs' },
+    { k: 'sin', label: 'sin', aria: 'Sinüs (derece)' },
+    { k: 'cos', label: 'cos', aria: 'Kosinüs (derece)' },
+    { k: 'tan', label: 'tan', aria: 'Tanjant (derece)' },
+    { k: 'pi', label: 'π', aria: 'Pi' },
+    { k: 'inv', label: '1/x', aria: 'Bir bölü' },
+    { k: 'asin', label: 'sin⁻¹', aria: 'Ters sinüs' },
+    { k: 'acos', label: 'cos⁻¹', aria: 'Ters kosinüs' },
+    { k: 'atan', label: 'tan⁻¹', aria: 'Ters tanjant' },
+    { k: 'log', label: 'log', aria: 'Logaritma (10 tabanı)' },
+    { k: 'ln', label: 'ln', aria: 'Doğal logaritma' },
   ]
   const press = (k: string) => (k === 'C' ? clear() : k === '⌫' ? back() : k === '=' ? equals() : input(k))
 
@@ -235,7 +277,22 @@ export function CalculatorScreen() {
               </BottomSheet>
             </div>
           )}
-          <div className="calc-keys" role="group" aria-label="Tuşlar">
+          <div className="calc-sci-bar">
+            <button className={`chip${sci ? ' on' : ''}`} onClick={() => setSci(!sci)} aria-pressed={sci} data-testid="calc-fx">
+              fx {sci ? '▾' : '▸'}
+            </button>
+            {sci && <small className="muted">Açılar derece</small>}
+          </div>
+          {sci && (
+            <div className="calc-sci" role="group" aria-label="Bilimsel tuşlar" data-testid="calc-sci">
+              {sciKeys.map((x) => (
+                <button key={x.k} className="ck sci" onClick={() => press(x.k)} aria-label={x.aria} data-testid={`ck-${x.k}`}>
+                  {x.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className={`calc-keys${sci ? ' compact' : ''}`} role="group" aria-label="Tuşlar">
             {keys.map((x) => (
               <button key={x.k} className={`ck${x.cls ? ' ' + x.cls : ''}`} onClick={() => press(x.k)} aria-label={x.aria} data-testid={`ck-${x.k}`}>
                 {x.label}

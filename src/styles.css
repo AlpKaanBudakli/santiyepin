@@ -1011,3 +1011,10 @@ body { -webkit-font-smoothing: antialiased; }
   .ck:hover { filter: brightness(.97); }
 }
 .ck.fn { font-size: 1.35rem; }
+.calc-sci-bar { display: flex; align-items: center; gap: 10px; margin: -2px 0 -4px; }
+.calc-sci-bar .chip { font-weight: 700; font-style: italic; }
+.calc-sci { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.ck.sci { height: 42px; font-size: 1rem; border-radius: 12px; background: var(--soft); font-weight: 600; box-shadow: none; }
+.calc-keys.compact { gap: 8px; }
+.calc-keys.compact .ck { height: 54px; }
+@media (max-height: 700px) { .ck.sci { height: 36px; } .calc-keys.compact .ck { height: 46px; } }

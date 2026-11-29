@@ -206,6 +206,10 @@ export function fmt(x: number): string {
 /** İfadeyi ekranda okunur göster */
 export function pretty(src: string): string {
   return src
+    .replace(/asin/g, 'sin⁻¹')
+    .replace(/acos/g, 'cos⁻¹')
+    .replace(/atan/g, 'tan⁻¹')
+    .replace(/\^2(?![0-9.])/g, '²')
     .replace(/sqrt/g, '√')
     .replace(/pi/g, 'π')
     .replace(/\*/g, '×')
