@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { loadPref, pushRecent, savePref, useAll } from './data'
 import { Tree } from './Tree'
-import { PinRows } from './PinList'
+import { PinPanel } from './PinList'
 import {
   DEFAULT_FOLDERS,
   addCheck,
@@ -19,6 +19,7 @@ import {
   type AnswerType,
   type Check,
   type CheckStatus,
+  type Sheet,
   type Unit,
 } from './db'
 import { inspectPdf } from './pdf'
@@ -29,15 +30,29 @@ const CHECK_LABEL: Record<CheckStatus, string> = { beklemede: 'Beklemede', devam
 
 function Sheets({ unit }: { unit: Unit }) {
   const sheets = useLiveQuery(() => db.sheets.where('unit_id').equals(unit.id).filter(alive).toArray(), [unit.id])
-  const pinCounts = useLiveQuery(async () => {
-    const out: Record<string, number> = {}
-    const all = await db.pins.filter(alive).toArray()
-    for (const p of all) out[p.sheet_id] = (out[p.sheet_id] ?? 0) + 1
+  const counts = useLiveQuery(async () => {
+    const out: Record<string, { red: number; yellow: number; green: number }> = {}
+    const ids = new Set((sheets ?? []).map((x) => x.id))
+    const all = await db.pins.filter((p) => !p.deleted_at && ids.has(p.sheet_id)).toArray()
+    for (const p of all) {
+      const c = (out[p.sheet_id] ??= { red: 0, yellow: 0, green: 0 })
+      if (p.status === 'kirmizi') c.red++
+      else if (p.status === 'sari') c.yellow++
+      else c.green++
+    }
     return out
-  }, [])
+  }, [sheets])
   const ref = useRef<HTMLInputElement>(null)
+  const revOf = useRef<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [showOld, setShowOld] = useState(false)
+  const [menu, setMenu] = useState<string | null>(null)
+
+  const pick = (code: string | null) => {
+    revOf.current = code
+    ref.current?.click()
+  }
 
   const upload = async (f: File | undefined) => {
     if (!f) return
@@ -49,55 +64,109 @@ function Sheets({ unit }: { unit: Unit }) {
         setMsg({ ok: false, text: r.error })
         return
       }
-      const code = f.name.replace(/\.pdf$/i, '').trim() || 'Pafta'
+      let code = revOf.current
+      if (!code) {
+        const guess = f.name.replace(/\.pdf$/i, '').trim() || 'Pafta'
+        code = prompt('Pafta adı? (örn. A-101 Zemin Kat Mimari)', guess)?.trim() || guess
+      }
       const s = await addSheet(unit.id, code, f, r)
+      const moved = (s as typeof s & { movedPins?: number }).movedPins ?? 0
       setMsg({
         ok: true,
-        text: `“${code}” yüklendi${s.revision > 1 ? ` (revizyon ${s.revision}, eskisi arşive alındı)` : ''}.${r.renderMs > 4000 ? ' Bu pafta çok ağır; yavaş açılabilir.' : ''}`,
+        text:
+          `“${code}” yüklendi` +
+          (s.revision > 1 ? ` (revizyon ${s.revision}; eskisi arşivde${moved ? `, ${moved} eksik yeni revizyona taşındı — yerlerini kontrol et` : ''})` : '') +
+          '.' +
+          (r.renderMs > 4000 ? ' Bu pafta çok ağır, yavaş açılabilir; CAD’den sadeleştirilmiş çıktı almayı düşün.' : ''),
       })
     } catch {
       setMsg({ ok: false, text: 'Yükleme başarısız. Cihazda yer kalmamış olabilir.' })
     } finally {
       setBusy(false)
+      revOf.current = null
       if (ref.current) ref.current.value = ''
     }
   }
 
-  const list = [...(sheets ?? [])].sort((a, b) => trCompare(a.code, b.code) || b.revision - a.revision)
+  const all = [...(sheets ?? [])].sort((a, b) => trCompare(a.code, b.code) || b.revision - a.revision)
+  const current = all.filter((x) => x.is_current)
+  const old = all.filter((x) => !x.is_current)
   return (
     <section className="card">
       <div className="card-head">
         <h3>Paftalar</h3>
-        <button className="btn small primary" disabled={busy} onClick={() => ref.current?.click()} data-testid="upload-pdf">
+        <button className="btn small primary" disabled={busy} onClick={() => pick(null)} data-testid="upload-pdf">
           {busy ? 'Kontrol ediliyor…' : '＋ PDF yükle'}
         </button>
         <input ref={ref} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => void upload(e.target.files?.[0])} data-testid="pdf-input" />
       </div>
       {msg && <div className={msg.ok ? 'ok-text' : 'err-text'}>{msg.text}</div>}
-      {list.length === 0 && <p className="muted">AutoCAD’den aldığın tek sayfalık PDF’i yükle.</p>}
+      {all.length === 0 && (
+        <p className="muted">
+          AutoCAD’den aldığın tek sayfalık PDF’i yükle. Pafta üzerine dokunarak eksikleri işaretlersin.
+        </p>
+      )}
       <ul className="rows">
-        {list.map((s) => (
-          <li key={s.id} className="row">
-            <a className="grow row-link" href={`#/s/${s.id}`}>
-              <b>{s.code}</b> <small className="tag">rev {s.revision}</small>
-              {!s.is_current && <small className="tag old">eski</small>}
-              <br />
-              <small className="muted">
-                {fmtSize(s.file_size_bytes)} · {pinCounts?.[s.id] ?? 0} pim
-              </small>
-            </a>
-            <button
-              className="icon-btn"
-              aria-label="Sil"
-              onClick={async () => {
-                if (confirm(`“${s.code}” (rev ${s.revision}) ve üzerindeki pimler silinsin mi?`)) await deleteSheet(s.id)
-              }}
-            >
-              🗑
-            </button>
-          </li>
-        ))}
+        {current.map((s) => {
+          const c = counts?.[s.id]
+          return (
+            <li key={s.id} className="row">
+              <a className="grow row-link" href={`#/s/${s.id}`}>
+                <b>{s.code}</b> <small className="tag">rev {s.revision}</small>
+                <br />
+                <small className="muted">
+                  {c ? `${c.red} açık · ${c.yellow} devam · ${c.green} bitti` : 'eksik yok'} · {fmtSize(s.file_size_bytes)}
+                </small>
+              </a>
+              <button className="icon-btn" aria-label="Pafta menüsü" onClick={() => setMenu(menu === s.id ? null : s.id)}>
+                ⋯
+              </button>
+              {menu === s.id && (
+                <div className="row-menu">
+                  <button onClick={() => (setMenu(null), pick(s.code))}>Yeni revizyon yükle</button>
+                  <button
+                    onClick={async () => {
+                      setMenu(null)
+                      const n = prompt('Pafta adı?', s.code)?.trim()
+                      if (!n || n === s.code) return
+                      for (const x of all.filter((y) => y.code === s.code)) await patch<Sheet>('sheets', x.id, { code: n })
+                    }}
+                  >
+                    Adını değiştir
+                  </button>
+                  <button
+                    className="danger-text"
+                    onClick={async () => {
+                      setMenu(null)
+                      if (confirm(`“${s.code}” (rev ${s.revision}) ve üzerindeki eksikler silinsin mi?`)) await deleteSheet(s.id)
+                    }}
+                  >
+                    Sil
+                  </button>
+                </div>
+              )}
+            </li>
+          )
+        })}
       </ul>
+      {old.length > 0 && (
+        <>
+          <button className="link-btn" onClick={() => setShowOld((v) => !v)}>
+            {showOld ? 'Eski revizyonları gizle' : `Eski revizyonlar (${old.length})`}
+          </button>
+          {showOld && (
+            <ul className="rows">
+              {old.map((s) => (
+                <li key={s.id} className="row">
+                  <a className="grow row-link" href={`#/s/${s.id}`}>
+                    {s.code} <small className="tag old">rev {s.revision}</small>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
     </section>
   )
 }
@@ -306,11 +375,6 @@ export function UnitScreen({ unitId }: { unitId: string }) {
     )
   const t = data.tally(unit.id)
   const kids = data.kids(unit.id)
-  const ids = data.descendants(unit.id)
-  const pins = data.pins.filter((p) => {
-    const u = data.pinUnit(p)
-    return u && ids.has(u)
-  })
   const back = unit.parent_id && data.byId.get(unit.parent_id)?.parent_id ? `#/u/${unit.parent_id}` : '#/'
   const TABS: [Tab, string][] = [
     ['plan', 'Plan'],
@@ -356,11 +420,7 @@ export function UnitScreen({ unitId }: { unitId: string }) {
           ))}
         </nav>
         {tab === 'plan' && <Sheets unit={unit} />}
-        {tab === 'eksik' && (
-          <section className="card">
-            <PinRows pins={pins} data={data} empty="Bu katmanda ve altında eksik yok." />
-          </section>
-        )}
+        {tab === 'eksik' && <PinPanel data={data} rootId={unit.id} title={data.byId.get(data.rootOf(unit.id))?.name ?? ''} />}
         {tab === 'test' && <Checks unit={unit} />}
         {tab === 'kayit' && <Logs unit={unit} />}
         {tab === 'alt' && <Tree data={data} rootId={unit.id} rootLabel={`${unit.name} içine katman ekle`} />}

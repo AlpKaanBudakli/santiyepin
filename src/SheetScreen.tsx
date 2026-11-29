@@ -3,6 +3,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { addPin, alive, db } from './db'
 import { Viewer, type ViewerHandle } from './Viewer'
 import { PinSheet } from './PinSheet'
+import { FilterBar, applyFilter, type PinFilter } from './filters'
+import { loadPref, savePref } from './data'
+import { SyncBadge } from './Account'
 
 export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: string | null }) {
   const sheet = useLiveQuery(() => db.sheets.get(sheetId), [sheetId])
@@ -11,16 +14,22 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
   const [addMode, setAddMode] = useState(false)
   const [selId, setSelId] = useState<string | null>(pinId ?? null)
   const [list, setList] = useState(false)
-  const [filter, setFilter] = useState<'hepsi' | 'kirmizi' | 'sari' | 'yesil'>('hepsi')
+  const [filter, setFilterState] = useState<PinFilter>(() => loadPref<PinFilter>('planFilter', { status: 'hepsi', sub: null }))
+  const setFilter = (f: PinFilter) => {
+    setFilterState(f)
+    savePref('planFilter', f)
+  }
   const viewer = useRef<ViewerHandle>(null)
 
   if (sheet === undefined) return <div className="center-msg">Yükleniyor…</div>
   if (!sheet || sheet.deleted_at) return <div className="center-msg">Pafta bulunamadı.</div>
 
-  const shown = filter === 'hepsi' ? pins : pins.filter((p) => p.status === filter)
+  const shown = applyFilter(pins, filter)
+  // Seçili pim süzgeçte gizli olsa da görünür kalsın
   const sel = pins.find((p) => p.id === selId) ?? null
+  const visible = sel && !shown.includes(sel) ? [...shown, sel] : shown
   const back = unit ? `#/u/${unit.id}` : '#/'
-  const sorted = [...pins].sort((a, b) => a.pin_no - b.pin_no)
+  const sorted = [...shown].sort((a, b) => a.pin_no - b.pin_no)
 
   return (
     <div className="sheet-screen">
@@ -29,23 +38,17 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
           ←
         </a>
         <div className="top-title">
-          <strong>{sheet.code}</strong>
+          <strong className="ellipsis">{sheet.code}</strong>
           <small>
             {unit?.name} · rev {sheet.revision}
-            {!sheet.is_current ? ' (eski)' : ''}
+            {!sheet.is_current ? ' (eski revizyon)' : ''}
           </small>
         </div>
-        <button className="btn small" onClick={() => setList(true)}>
-          Liste ({pins.length})
-        </button>
+        <SyncBadge />
       </header>
 
-      <div className="filters">
-        {(['hepsi', 'kirmizi', 'sari', 'yesil'] as const).map((f) => (
-          <button key={f} className={`chip st-${f}${filter === f ? ' on' : ''}`} onClick={() => setFilter(f)}>
-            {f === 'hepsi' ? 'Hepsi' : f === 'kirmizi' ? 'Açık' : f === 'sari' ? 'Devam' : 'Bitti'}
-          </button>
-        ))}
+      <div className="sheet-filters">
+        <FilterBar value={filter} onChange={setFilter} pins={pins} />
       </div>
 
       <div className="viewer-host">
@@ -53,7 +56,7 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
           ref={viewer}
           sheet={sheet}
           initialFocus={pinId ? (pins.find((p) => p.id === pinId) ?? null) : null}
-          pins={shown}
+          pins={visible}
           addMode={addMode}
           selectedId={selId}
           onAddPin={async (x, y) => {
@@ -63,27 +66,31 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
           }}
           onPinTap={(id) => setSelId(id)}
         />
-        {addMode && <div className="hint">Pimi koymak istediğin yere dokun</div>}
+        {addMode && <div className="hint">Eksiğin yerine dokun</div>}
       </div>
 
       <footer className="bottombar">
-        <button className={`btn ${addMode ? 'warn' : 'primary'}`} onClick={() => setAddMode((v) => !v)} data-testid="add-pin">
-          {addMode ? 'Vazgeç' : '＋ Pim ekle'}
+        <button className="btn" onClick={() => setList(true)} data-testid="pin-list-btn">
+          Liste ({shown.length})
+        </button>
+        <button className={`btn grow ${addMode ? 'warn' : 'primary'}`} onClick={() => setAddMode((v) => !v)} data-testid="add-pin">
+          {addMode ? 'Vazgeç' : '＋ Eksik ekle'}
         </button>
       </footer>
+      {!addMode && pins.length === 0 && <div className="first-hint">İpucu: plana parmağını basılı tutarak da eksik ekleyebilirsin.</div>}
 
-      {sel && <PinSheet pin={sel} onClose={() => setSelId(null)} />}
+      {sel && <PinSheet key={sel.id} pin={sel} place={`${unit?.name ?? ''} · ${sheet.code}`} onClose={() => setSelId(null)} />}
 
       {list && (
         <div className="sheet-back" onClick={() => setList(false)}>
           <div className="bottom-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-head">
               <strong>Bu paftadaki eksikler</strong>
-              <button className="icon-btn" onClick={() => setList(false)}>
+              <button className="icon-btn" onClick={() => setList(false)} aria-label="Kapat">
                 ✕
               </button>
             </div>
-            {sorted.length === 0 && <p className="muted">Henüz pim yok.</p>}
+            {sorted.length === 0 && <p className="muted">Bu süzgeçte eksik yok.</p>}
             <ul className="rows">
               {sorted.map((p) => (
                 <li
@@ -97,7 +104,7 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
                 >
                   <span className={`pin-badge st-${p.status}`}>{p.pin_no}</span>
                   <span className="grow">{p.title || <em className="muted">başlıksız</em>}</span>
-                  {p.photo_ids.length > 0 && <span>📷</span>}
+                  {p.photo_ids.length > 0 && <span aria-label="Fotoğraflı">📷</span>}
                 </li>
               ))}
             </ul>

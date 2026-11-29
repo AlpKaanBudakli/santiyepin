@@ -210,3 +210,42 @@ a.row { color: inherit; }
 .seg-btn.on.st-yesil { background: #237a36; color: #fff; }
 .seg-btn.st-kirmizi { border-color: var(--red); } .seg-btn.st-sari { border-color: var(--yellow); } .seg-btn.st-yesil { border-color: #237a36; }
 .seg-btn:not(.on) { background: #fff; color: var(--ink); }
+
+/* ---------- Süzgeç, pim paneli, rapor, taşeron ---------- */
+.filterbar { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.sheet-filters { padding: 6px 12px 0; background: var(--bg); }
+.sheet-filters .filterbar { margin-bottom: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: var(--ink); }
+.chip small { color: var(--muted); font-size: .75rem; }
+.chip.on small { color: #cbd5e1; }
+.chip.warn:not(.on) { border-color: #f3b8b2; color: #b42318; }
+.chip.dashed { border-style: dashed; color: #c2410c; border-color: #c2410c; }
+.chip .dot { width: 9px; height: 9px; }
+.sub-select { min-height: 40px; padding: 6px 10px; font-size: .9rem; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.field > span { color: var(--muted); }
+.date-input { width: auto; min-height: 40px; padding: 6px 10px; }
+.overdue-tag { color: #fff; background: #b42318; border-radius: 6px; padding: 1px 6px; font-size: .75rem; margin-left: 6px; }
+.pin-sheet { max-height: 88dvh; }
+.thumb { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; }
+.thumb.add small { font-size: .72rem; }
+.thumb.loading { background: linear-gradient(90deg, #eee, #f6f6f6, #eee); }
+.row-title { display: block; }
+.row-sub { display: block; }
+.due { display: inline-block; margin-top: 2px; font-size: .78rem; color: #4b5563; background: #ece6d6; border-radius: 6px; padding: 1px 6px; }
+.due.late { background: #fde8e6; color: #b42318; font-weight: 600; }
+.notice.late { display: block; background: #fde8e6; border-color: #f3b8b2; color: #8f1c13; font-weight: 600; }
+.quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.quick .btn { display: flex; align-items: center; justify-content: center; text-align: center; font-size: .92rem; }
+.report-btn { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.card-head h3 small { font-weight: 400; font-size: .8rem; }
+.link-btn { background: none; border: 0; color: #c2410c; font: inherit; font-weight: 600; padding: 8px 0; cursor: pointer; }
+.first-hint { position: fixed; left: 12px; right: 12px; bottom: calc(72px + env(safe-area-inset-bottom)); background: var(--ink); color: #fff; border-radius: 10px; padding: 8px 12px; font-size: .85rem; text-align: center; pointer-events: none; z-index: 4; }
+.sub-card h3 { margin: 0; }
+.sub-stats { margin: 4px 0 10px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.inline-add.wrap { flex-wrap: wrap; }
+a.btn { display: inline-flex; align-items: center; justify-content: center; }
+.viewer { -webkit-touch-callout: none; }
+.bottom-sheet .field { margin: 8px 0; }
+.chip-select { appearance: none; -webkit-appearance: none; width: auto; max-width: 170px; padding: 6px 26px 6px 12px; border-radius: 999px; font-size: .88rem; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%236b7280'/%3E%3C/svg%3E") no-repeat right 10px center; flex: 0 0 auto; }
+.chip-select.on { background-color: var(--ink); color: #fff; }

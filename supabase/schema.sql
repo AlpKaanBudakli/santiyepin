@@ -160,6 +160,8 @@ create table public.pins (
   note               text,
   subcontractor_id   uuid references public.subcontractors (id) on delete set null,
   photo_ids          text[] not null default '{}',   -- Storage: photos/<owner_id>/<photo_id>.jpg
+  due_date           date,                           -- termin
+  closed_at          timestamptz,                    -- 'yesil' olduğu an
   created_by         uuid default auth.uid(),
   created_at         timestamptz not null default now(),
   updated_at         timestamptz not null default now(),

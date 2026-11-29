@@ -64,6 +64,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
     pinch: null as null | { d: number; cx: number; cy: number },
     tap: null as null | { x: number; y: number; t: number; pinId: string | null; moved: boolean },
     ready: false,
+    longTimer: 0,
   })
 
   /** Ekrandaki durumu (CSS dönüşümü + pim konumları) günceller. Çok ucuz; her harekette çalışır. */
@@ -350,7 +351,29 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
     if (M.pointers.size === 1) {
       const pinEl = (e.target as HTMLElement).closest('[data-pin-id]') as HTMLElement | null
       M.tap = { x: p.x, y: p.y, t: performance.now(), pinId: pinEl?.dataset.pinId ?? null, moved: false }
+      // Uzun basış: pim ekleme modunu açmadan doğrudan pim koy
+      window.clearTimeout(M.longTimer)
+      if (!pinEl)
+        M.longTimer = window.setTimeout(() => {
+          const tap = M.tap
+          if (!tap || tap.moved || M.pointers.size !== 1) return
+          M.tap = null
+          // Hareket bitti say: üstte açılan panel parmağın kalkışını yutabilir
+          M.pointers.clear()
+          M.pinch = null
+          const x = (tap.x - M.tx) / (M.pw * M.s)
+          const y = (tap.y - M.ty) / (M.ph * M.s)
+          if (x >= 0 && x <= 1 && y >= 0 && y <= 1) {
+            try {
+              navigator.vibrate?.(30)
+            } catch {
+              /* yok say */
+            }
+            propsRef.current.onAddPin(x, y)
+          }
+        }, 550)
     } else {
+      window.clearTimeout(M.longTimer)
       M.tap = null
       const [a, b] = [...M.pointers.values()]
       M.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }
@@ -364,7 +387,10 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
     const p = rel(e)
     M.pointers.set(e.pointerId, p)
     if (M.pointers.size === 1) {
-      if (M.tap && !M.tap.moved && Math.hypot(p.x - M.tap.x, p.y - M.tap.y) > 8) M.tap.moved = true
+      if (M.tap && !M.tap.moved && Math.hypot(p.x - M.tap.x, p.y - M.tap.y) > 8) {
+        M.tap.moved = true
+        window.clearTimeout(M.longTimer)
+      }
       if (!M.tap || M.tap.moved) {
         M.tx += p.x - prev.x
         M.ty += p.y - prev.y
@@ -390,6 +416,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
   const endPointer = (e: React.PointerEvent, cancelled: boolean) => {
     const M = m.current
     if (!M.pointers.has(e.pointerId)) return
+    window.clearTimeout(M.longTimer)
     const p = rel(e)
     M.pointers.delete(e.pointerId)
     if (M.pointers.size < 2) M.pinch = null
@@ -427,7 +454,9 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
       onPointerMove={onPointerMove}
       onPointerUp={(e) => endPointer(e, false)}
       onPointerCancel={(e) => endPointer(e, true)}
+      onLostPointerCapture={(e) => endPointer(e, true)}
       onDoubleClick={onDoubleClick}
+      onContextMenu={(e) => e.preventDefault()}
       data-testid="viewer"
     >
       <canvas ref={(el) => { canvases.current[0] = el }} className="viewer-canvas" style={{ display: 'none' }} />

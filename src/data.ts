@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { alive, db, type Check, type Pin, type Sheet, type Unit } from './db'
+import { alive, db, isOverdue, type Check, type Pin, type Sheet, type Sub, type Unit } from './db'
 import { trCompare } from './util'
 
 export interface Tally {
@@ -20,9 +20,12 @@ export interface AllData {
   rootOf: (id: string) => string
   descendants: (id: string) => Set<string>
   pinUnit: (p: Pin) => string | undefined
+  subs: Map<string, Sub>
+  /** Bu katman ve altındaki termini geçmiş, bitmemiş eksik sayısı */
+  overdue: (id: string) => number
 }
 
-function build(units: Unit[], sheets: Sheet[], pins: Pin[], checks: Check[]): AllData {
+function build(units: Unit[], sheets: Sheet[], pins: Pin[], checks: Check[], subs: Sub[]): AllData {
   const byId = new Map(units.map((u) => [u.id, u]))
   const kidsMap = new Map<string, Unit[]>()
   for (const u of units) {
@@ -102,19 +105,38 @@ function build(units: Unit[], sheets: Sheet[], pins: Pin[], checks: Check[]): Al
     walk(id, 0)
     return out
   }
-  return { units, byId, sheetsById, pins: livePins, kids, tally: (id) => tally(id), waiting: (id) => waiting(id), path, rootOf, descendants, pinUnit }
+  const overdue = (id: string) => {
+    const ids = descendants(id)
+    return livePins.filter((p) => isOverdue(p) && ids.has(pinUnit(p) ?? '')).length
+  }
+  return {
+    units,
+    byId,
+    sheetsById,
+    pins: livePins,
+    kids,
+    tally: (id) => tally(id),
+    waiting: (id) => waiting(id),
+    path,
+    rootOf,
+    descendants,
+    pinUnit,
+    subs: new Map(subs.map((x) => [x.id, x])),
+    overdue,
+  }
 }
 
 /** Bütün yapı, pafta, pim ve test bilgisini tek seferde okur; toplamlar alt katmanlardan yukarı toplanır. */
 export function useAll(): AllData | undefined {
   return useLiveQuery(async () => {
-    const [units, sheets, pins, checks] = await Promise.all([
+    const [units, sheets, pins, checks, subs] = await Promise.all([
       db.units.filter(alive).toArray(),
       db.sheets.filter(alive).toArray(),
       db.pins.filter(alive).toArray(),
       db.checks.filter(alive).toArray(),
+      db.subs.filter(alive).toArray(),
     ])
-    return build(units, sheets, pins, checks)
+    return build(units, sheets, pins, checks, subs)
   }, [])
 }
 

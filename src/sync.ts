@@ -61,9 +61,17 @@ const localTable = (n: string) => (db as any)[n] as import('dexie').Table<AnyRow
 
 const uidOf = () => state.session?.user.id ?? null
 
+/** Bulut şemasında henüz olmayan sütunlar (eski şemaya karşı otomatik geri çekilme). */
+const missingCols = new Set<string>() // her açılışta sıfırlanır; şema güncellenince alanlar kendiliğinden gitmeye başlar
+
 function toRemote(table: string, row: AnyRow, uid: string): AnyRow {
   const r: AnyRow = { ...row, owner_id: uid }
   if (table === 'sheets') r.file_path = `${uid}/${row.id}.pdf`
+  delete r.movedPins
+  for (const c of missingCols) {
+    const [t, col] = c.split('.')
+    if (t === table) delete r[col]
+  }
   return r
 }
 
@@ -153,10 +161,17 @@ async function push(uid: string) {
       } else {
         let rows = (await localTable(t).bulkGet(chunk.map((c) => c.row_id))).filter((r): r is AnyRow => !!r)
         if (t === 'units') rows = byDepth(rows, allUnits)
-        const payload = rows.map((r) => toRemote(t, r, uid))
-        if (payload.length) {
-          const { error } = await supabase.from(REMOTE[t]).upsert(payload)
-          if (error) throw new Error(`${REMOTE[t]}: ${error.message}`)
+        if (rows.length) {
+          for (let attempt = 0; attempt < 4; attempt++) {
+            const { error } = await supabase.from(REMOTE[t]).upsert(rows.map((r) => toRemote(t, r, uid)))
+            if (!error) break
+            const m = error.message.match(/Could not find the '([\w]+)' column/)
+            if (m && attempt < 3) {
+              missingCols.add(`${t}.${m[1]}`)
+              continue
+            }
+            throw new Error(`${REMOTE[t]}: ${error.message}`)
+          }
         }
       }
       // Gönderim sırasında yeniden değişmeyenleri kuyruktan sil

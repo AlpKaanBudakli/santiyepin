@@ -24,6 +24,7 @@ export function Home() {
 
   const t = data.tally(project.id)
   const waiting = data.waiting(project.id)
+  const overdue = data.overdue(project.id)
   const ids = data.descendants(project.id)
   const recent = loadPref<string[]>('recent', [])
     .filter((id) => id !== project.id && ids.has(id))
@@ -93,7 +94,20 @@ export function Home() {
                 <small>Bitti</small>
               </a>
             </div>
+            {overdue > 0 && (
+              <a className="notice late" href={`#/e/${project.id}/gecikmis`} data-testid="overdue">
+                {overdue} eksiğin termini geçti — listeyi aç
+              </a>
+            )}
             {waiting > 0 && <div className="notice">{waiting} test maddesi onay bekliyor</div>}
+            <div className="quick">
+              <a className="btn" href={`#/e/${project.id}/acik`}>
+                Tüm eksikler · rapor
+              </a>
+              <a className="btn" href="#/t" data-testid="subs-link">
+                Taşeronlar
+              </a>
+            </div>
 
             {recent.length > 0 && (
               <>

@@ -42,6 +42,10 @@ export interface Pin extends Base {
   note: string | null
   subcontractor_id: string | null
   photo_ids: string[]
+  /** Termin (son tarih), YYYY-AA-GG */
+  due_date?: string | null
+  /** "Bitti" yapıldığı an */
+  closed_at?: string | null
 }
 export interface Check extends Base {
   unit_id: string
@@ -316,18 +320,25 @@ export async function addSheet(
     file_size_bytes: blob.size,
     render_ms: info.renderMs,
   }
-  await db.transaction('rw', db.sheets, db.files, db.outbox, async () => {
-    for (const s of same) {
-      if (s.is_current) {
-        await db.sheets.update(s.id, { is_current: false, updated_at: nowIso() })
-        await mark('sheets', s.id)
-      }
-    }
+  let moved = 0
+  await db.transaction('rw', [db.sheets, db.files, db.pins, db.outbox], async () => {
     await db.sheets.add(sheet)
     await db.files.put({ id: sheet.id, kind: 'pdf', blob, created_at: nowIso() })
     await mark('sheets', sheet.id)
+    for (const s of same) {
+      if (!s.is_current || s.deleted_at) continue
+      await db.sheets.update(s.id, { is_current: false, updated_at: nowIso() })
+      await mark('sheets', s.id)
+      // Pimler yeni revizyona taşınır: eksikler kaybolmaz, yerleri (oransal) aynı kalır.
+      const pins = await db.pins.where('sheet_id').equals(s.id).filter(alive).toArray()
+      for (const p of pins) {
+        await db.pins.update(p.id, { sheet_id: sheet.id, updated_at: nowIso() })
+        await mark('pins', p.id)
+        moved++
+      }
+    }
   })
-  return sheet
+  return Object.assign(sheet, { movedPins: moved })
 }
 
 export async function deleteSheet(id: string) {
@@ -358,11 +369,21 @@ export async function addPin(sheet_id: string, x: number, y: number): Promise<Pi
     note: null,
     subcontractor_id: null,
     photo_ids: [],
+    due_date: null,
+    closed_at: null,
   }
   await db.pins.add(pin)
   await mark('pins', pin.id)
   return pin
 }
+
+/** Durumu değiştirir; "Bitti" olunca kapanış zamanını yazar, geri açılınca siler. */
+export async function setPinStatus(pin: Pin, status: PinStatus) {
+  await patch<Pin>('pins', pin.id, { status, closed_at: status === 'yesil' ? (pin.closed_at ?? nowIso()) : null })
+}
+
+/** Termini geçmiş ve bitmemiş mi? */
+export const isOverdue = (p: Pin, today = todayStr()) => p.status !== 'yesil' && !!p.due_date && p.due_date < today
 
 export async function deletePin(id: string) {
   const t = nowIso()
@@ -383,8 +404,8 @@ export async function removePinPhoto(pin: Pin, photoId: string) {
 
 /* ---------- Taşeronlar ---------- */
 
-export async function addSub(name: string): Promise<Sub> {
-  const sub: Sub = { ...base(), name: name.trim(), trade: null, phone: null }
+export async function addSub(name: string, trade: string | null = null, phone: string | null = null): Promise<Sub> {
+  const sub: Sub = { ...base(), name: name.trim(), trade: trade?.trim() || null, phone: phone?.trim() || null }
   await db.subs.add(sub)
   await mark('subs', sub.id)
   return sub
