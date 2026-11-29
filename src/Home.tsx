@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { awaitingApproval, createUnit, deleteUnit, patch, unitDeleteImpact, type Unit } from './db'
 import { loadPref, savePref, useAll, type AllData } from './data'
 import { canEditOwner, useSync, type SyncState } from './sync'
 import { Icon, StatusGlyph } from './Icon'
 import { createSampleProject } from './sample'
-import { AddPinFab, BottomNav, CloudButton, GuestBanner, GuestNudge, KIND_ICON, KIND_LABEL, PlanPicker, PlanThumb, openCount, projectSheets, useGlobalSearch, type SearchHit } from './Shell'
+import { AddPinFab, BottomNav, CloudButton, chooseProject, GuestBanner, GuestNudge, KIND_ICON, KIND_LABEL, PlanPicker, PlanThumb, openCount, projectSheets, useGlobalSearch, type SearchHit } from './Shell'
 
 export function Home() {
   const data = useAll()
@@ -16,11 +16,16 @@ export function Home() {
   const projects = data?.kids(null) ?? []
   const project = data ? ((pid && data.byId.get(pid) && !data.byId.get(pid)!.parent_id ? data.byId.get(pid) : projects[0]) ?? null) : null
   const hits = useGlobalSearch(data, project?.id ?? null, q)
+  useEffect(() => {
+    const on = () => setPid(loadPref<string | null>('project', null))
+    window.addEventListener('santiye:project', on)
+    return () => window.removeEventListener('santiye:project', on)
+  }, [])
   if (!data) return <div className="center-msg">Yükleniyor…</div>
 
   const choose = (id: string) => {
     setPid(id)
-    savePref('project', id)
+    chooseProject(id)
     setSwitcher(false)
   }
 
@@ -68,12 +73,13 @@ export function Home() {
         {ql ? (
           <SearchResults hits={hits} q={ql} />
         ) : (
-          <>
-            <Onboarding data={data} project={project} onPick={() => setPicker('add')} ro={ro} />
-            <TodayCard data={data} projectId={project.id} />
-
+          <div className="home-grid">
+            <div className="home-main">
+            <div className="ga-today">
+              <TodayCard data={data} projectId={project.id} />
+            </div>
             {sheets.length > 0 && (
-              <>
+              <div className="ga-plans">
                 <div className="section-head">
                   <h4 className="section-label">PLANLAR</h4>
                   <button className="link-btn" onClick={() => setPicker('open')} data-testid="all-plans">
@@ -95,11 +101,15 @@ export function Home() {
                     )
                   })}
                 </div>
-              </>
+              </div>
             )}
-
+            </div>
+            <div className="home-side">
+            <div className="ga-onb">
+              <Onboarding data={data} project={project} onPick={() => setPicker('add')} ro={ro} />
+            </div>
             {recentUnits.length > 0 && (
-              <>
+              <div className="ga-recent">
                 <h4 className="section-label">SON AÇTIĞIN BÖLÜMLER</h4>
                 <div className="recents">
                   {recentUnits.map((u) => {
@@ -117,9 +127,9 @@ export function Home() {
                     )
                   })}
                 </div>
-              </>
+              </div>
             )}
-            <a className="tree-link" href="#/y" data-testid="tree-link">
+            <a className="tree-link ga-tree" href="#/y" data-testid="tree-link">
               <Icon name="tree" size={20} />
               <span className="grow">
                 <b>Yapı ağacı</b>
@@ -127,7 +137,38 @@ export function Home() {
               </span>
               <Icon name="chevron" size={18} />
             </a>
-          </>
+            <section className="card tree-mini ga-tree" data-testid="tree-mini">
+              <div className="today-head">
+                <b>Yapı ağacı</b>
+                <a className="link-btn small" href="#/y">
+                  Tümünü aç ›
+                </a>
+              </div>
+              {data.kids(project.id).length ? (
+                <ul className="rows tight">
+                  {data.kids(project.id).map((u) => {
+                    const ut = data.tally(u.id)
+                    return (
+                      <li key={u.id}>
+                        <a className="row clickable" href={`#/u/${u.id}`}>
+                          <Icon name="tree" size={16} className="muted" />
+                          <span className="grow">
+                            <b className="ellipsis block">{u.name}</b>
+                            <small className="muted">{data.kids(u.id).length} alt bölüm</small>
+                          </span>
+                          {ut.red > 0 && <span className="cnt red">{ut.red}</span>}
+                          {ut.yellow > 0 && <span className="cnt yellow">{ut.yellow}</span>}
+                        </a>
+                      </li>
+                    )
+                  })}
+                </ul>
+              ) : (
+                <p className="muted small-text no-margin">Henüz bölüm yok. Blok, kat, daire ekleyerek başla.</p>
+              )}
+            </section>
+            </div>
+          </div>
         )}
       </main>
       {!ro && <AddPinFab data={data} projectId={project.id} />}
@@ -240,7 +281,7 @@ function TodayCard({ data, projectId }: { data: AllData; projectId: string }) {
           </small>
         </>
       ) : (
-        !alerts.length && <p className="muted small-text no-margin">Henüz eksik yok. Sağ alttaki “+ Eksik” ile bir plana ilk eksiği işaretle.</p>
+        !alerts.length && <p className="muted small-text no-margin">Henüz eksik yok. “+ Eksik” ile bir plana ilk eksiği işaretle.</p>
       )}
     </section>
   )

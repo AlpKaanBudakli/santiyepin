@@ -17,11 +17,21 @@ export function currentProjectId(units: Pick<Unit, 'id' | 'parent_id'>[]): strin
   return (pid && roots.some((r) => r.id === pid) ? pid : roots[0]?.id) ?? null
 }
 export function useProjectId(): string | null | undefined {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const on = () => tick((x) => x + 1)
+    window.addEventListener('santiye:project', on)
+    return () => window.removeEventListener('santiye:project', on)
+  }, [])
   const roots = useLiveQuery(() => db.units.filter((u) => !u.parent_id && !u.deleted_at).toArray(), [])
   if (!roots) return undefined
   return currentProjectId(roots)
 }
-export const chooseProject = (id: string) => savePref('project', id)
+/** Projeyi seç: tüm ekranlar (kenar menü, özet…) hemen güncellenir */
+export function chooseProject(id: string) {
+  savePref('project', id)
+  window.dispatchEvent(new Event('santiye:project'))
+}
 
 /* ---------- Alt menü ---------- */
 
@@ -497,3 +507,135 @@ export const KIND_LABEL: Record<SearchHit['kind'], string> = { bolum: 'BÖLÜMLE
 export const KIND_ICON: Record<SearchHit['kind'], IconName> = { bolum: 'tree', eksik: 'pin', taseron: 'users', dosya: 'folder' }
 
 export type { SyncState }
+
+/* ---------- Masaüstü: sol kenar menü ---------- */
+
+export type SideKey = 'ozet' | 'yapi' | 'eksik' | 'dosya' | 'taseron' | 'tablo' | 'paylasim' | 'daha'
+
+export function SideNav({ active }: { active: SideKey | null }) {
+  const data = useAll()
+  const s = useSync()
+  const pid = useProjectId() ?? null
+  const [menu, setMenu] = useState(false)
+  const [picker, setPicker] = useState(false)
+  const [name, setName] = useState('')
+  const project = pid && data ? data.byId.get(pid) : null
+  const roots = data?.kids(null) ?? []
+  const t = project && data ? data.tally(project.id) : null
+  const items: { k: SideKey; label: string; icon: IconName; href: string; badge?: number; need?: boolean }[] = [
+    { k: 'ozet', label: 'Özet', icon: 'home', href: '#/' },
+    { k: 'yapi', label: 'Yapı ağacı', icon: 'tree', href: '#/y' },
+    { k: 'eksik', label: 'Eksikler', icon: 'pin', href: pid ? `#/e/${pid}/acik` : '#/', badge: t ? t.red + t.yellow : 0, need: true },
+    { k: 'dosya', label: 'Dosyalar', icon: 'folder', href: pid ? `#/d/${pid}` : '#/', need: true },
+    { k: 'taseron', label: 'Taşeronlar', icon: 'users', href: '#/t' },
+    { k: 'tablo', label: 'Genel tablo', icon: 'table', href: pid ? `#/x/${pid}` : '#/', need: true },
+    { k: 'paylasim', label: 'Paylaşım ve erişim', icon: 'share', href: '#/paylasim', badge: s.incoming },
+  ]
+  return (
+    <aside className="side-nav" aria-label="Kenar menü" data-testid="side-nav">
+      <a className="side-brand" href="#/">
+        <svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true">
+          <rect width="64" height="64" rx="14" fill="#1f2a37" />
+          <path d="M32 12c-8 0-14 6-14 14 0 10 14 26 14 26s14-16 14-26c0-8-6-14-14-14z" fill="#e8590c" />
+          <circle cx="32" cy="26" r="5" fill="#fff" />
+        </svg>
+        <span>
+          <b>ŞantiyePin</b>
+          <small>Eksik takip · kalite</small>
+        </span>
+      </a>
+
+      <div className="side-project">
+        <button className="side-proj-btn" onClick={() => setMenu((v) => !v)} aria-expanded={menu} data-testid="side-project">
+          <span className="proj-avatar small">{project ? project.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toLocaleUpperCase('tr')).join('') : '+'}</span>
+          <span className="grow">
+            <small>Proje</small>
+            <b className="ellipsis block">{project?.name ?? 'Proje seç'}</b>
+          </span>
+          <span className="caret">▾</span>
+        </button>
+        {menu && (
+          <div className="side-pop" data-testid="side-project-menu">
+            {roots.map((r) => {
+              const rt = data!.tally(r.id)
+              return (
+                <button
+                  key={r.id}
+                  className={`side-pop-item${r.id === pid ? ' on' : ''}`}
+                  onClick={() => {
+                    chooseProject(r.id)
+                    setMenu(false)
+                    if (!/^#\/($|[ymt]\b)/.test(location.hash)) location.hash = '#/'
+                  }}
+                >
+                  <span className="grow ellipsis">{r.name}</span>
+                  {rt.red > 0 && <span className="cnt red">{rt.red}</span>}
+                  {r.id === pid && <Icon name="check" size={16} />}
+                </button>
+              )
+            })}
+            <form
+              className="side-pop-new"
+              onSubmit={async (e) => {
+                e.preventDefault()
+                if (!name.trim()) return
+                const { createUnit } = await import('./db')
+                const u = await createUnit(null, 'Proje', name)
+                setName('')
+                chooseProject(u.id)
+                setMenu(false)
+                location.hash = '#/'
+              }}
+            >
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Yeni proje adı" aria-label="Yeni proje adı" />
+              <button className="btn small primary" disabled={!name.trim()}>
+                Ekle
+              </button>
+            </form>
+          </div>
+        )}
+      </div>
+
+      {data && pid && (
+        <button className="btn primary side-add" onClick={() => setPicker(true)} data-testid="side-add-pin">
+          <Icon name="plus" size={20} /> Eksik ekle
+        </button>
+      )}
+
+      <nav className="side-list">
+        {items.map((it) => (
+          <a key={it.k} href={it.href} className={`side-item${active === it.k ? ' on' : ''}${it.need && !pid ? ' off' : ''}`} aria-current={active === it.k ? 'page' : undefined} data-testid={`side-${it.k}`}>
+            <Icon name={it.icon} size={20} />
+            <span className="grow">{it.label}</span>
+            {!!it.badge && <span className={`cnt ${it.k === 'paylasim' ? 'red' : 'soft'}`}>{it.badge}</span>}
+          </a>
+        ))}
+      </nav>
+
+      <div className="side-foot">
+        {!s.session && s.guest && (
+          <div className="side-guest">
+            <b>Misafir modu</b>
+            <small>Veriler yalnızca bu cihazda.</small>
+            <button className="btn small primary" onClick={() => toSignup()}>
+              Hesap oluştur
+            </button>
+          </div>
+        )}
+        <div className="side-row">
+        <a href="#/m" className={`side-account grow${active === 'daha' ? ' on' : ''}`} data-testid="side-more">
+          <span className="side-avatar">
+            <Icon name="user" size={18} />
+          </span>
+          <span className="grow">
+            <b className="ellipsis block">{s.session ? (s.me ? `@${s.me}` : 'Hesabım') : 'Misafir'}</b>
+            <small className="ellipsis block">{s.session ? 'Hesap, yedek, ayarlar' : 'Yedek, ayarlar'}</small>
+          </span>
+        </a>
+        <CloudButton />
+        </div>
+      </div>
+      {picker && data && pid && <PlanPicker data={data} projectId={pid} onClose={() => setPicker(false)} />}
+    </aside>
+  )
+}

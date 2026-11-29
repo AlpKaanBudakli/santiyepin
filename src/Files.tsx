@@ -264,6 +264,11 @@ export function FilesScreen({ projectId, folderId }: { projectId: string; folder
           <small>{crumb}</small>
           <strong>{title}</strong>
         </div>
+        {canEdit && (
+          <button className="btn primary small desk-only" onClick={() => setSheet({ t: 'add' })} data-testid="files-add-desk">
+            <Icon name="plus" size={18} /> Ekle
+          </button>
+        )}
         {folder && canEdit && (
           <button className="icon-btn" onClick={() => setSheet({ t: 'foldermenu', folder })} aria-label="Klasör seçenekleri" data-testid="folder-menu">
             ⋯
@@ -379,7 +384,7 @@ export function FilesScreen({ projectId, folderId }: { projectId: string; folder
             {here.length ? (
               <DocList docs={here} local={local} onOpen={open} onMenu={(d) => setSheet({ t: 'docmenu', doc: d })} />
             ) : (
-              <p className="muted small-text">{canEdit ? 'Henüz dosya yok. Sağ alttaki + ile PDF, fotoğraf, bağlantı ya da not ekle.' : 'Burada dosya yok.'}</p>
+              <p className="muted small-text">{canEdit ? 'Henüz dosya yok. “+ Ekle” ile PDF, fotoğraf, bağlantı ya da not ekle.' : 'Burada dosya yok.'}</p>
             )}
             <p className="muted small-text foot-note">Bağlantılar (Drive, OneDrive, şirket sunucusu) yer kaplamaz; dokununca kendi uygulamasında açılır.</p>
           </>

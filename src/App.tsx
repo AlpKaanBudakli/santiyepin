@@ -11,7 +11,7 @@ import { useSync } from './sync'
 import { LinkScreen } from './LinkScreen'
 import { FilesScreen } from './Files'
 import { ReaderScreen } from './Reader'
-import { BottomNav, MoreScreen, TreeScreen, type TabKey } from './Shell'
+import { BottomNav, MoreScreen, SideNav, TreeScreen, type SideKey, type TabKey } from './Shell'
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { err: Error | null }> {
   state = { err: null as Error | null }
@@ -114,12 +114,21 @@ export function App() {
       )}
     </ErrorBoundary>
   )
-  return nav ? (
+  const body = nav ? (
     <div className="has-nav">
       {screen}
       <BottomNav active={nav} />
     </div>
   ) : (
     screen
+  )
+  // Plan ve PDF okuyucu tam ekran; diğer her şey masaüstünde kenar menüyle
+  if (route.name === 'sheet' || route.name === 'reader') return body
+  const sideFor: Partial<Record<Route['name'], SideKey>> = { home: 'ozet', tree: 'yapi', unit: 'yapi', list: 'eksik', files: 'dosya', subs: 'taseron', table: 'tablo', share: 'paylasim', more: 'daha' }
+  return (
+    <div className="app-frame">
+      <SideNav active={sideFor[route.name] ?? null} />
+      <div className="app-main">{body}</div>
+    </div>
   )
 }
