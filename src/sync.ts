@@ -1,7 +1,7 @@
 import { createClient, type Session } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
 import { SUPABASE_KEY, SUPABASE_URL } from './config'
-import { db, type FileRow, type Sheet } from './db'
+import { db, type Doc, type FileRow, type Sheet } from './db'
 
 /* ---------- "Beni hatırla": oturum kalıcı mı, yalnızca bu açılışlık mı ---------- */
 
@@ -147,8 +147,10 @@ const REMOTE: Record<string, string> = {
   logs: 'logs',
   mlayers: 'markup_layers',
   markups: 'markups',
+  dfolders: 'doc_folders',
+  docs: 'docs',
 }
-const PUSH_ORDER = ['units', 'subs', 'sheets', 'pins', 'checks', 'logs', 'mlayers', 'markups']
+const PUSH_ORDER = ['units', 'subs', 'sheets', 'pins', 'checks', 'logs', 'mlayers', 'markups', 'dfolders', 'docs']
 const PULL: { remote: string; local: string }[] = [
   { remote: 'units', local: 'units' },
   { remote: 'subcontractors', local: 'subs' },
@@ -159,8 +161,10 @@ const PULL: { remote: string; local: string }[] = [
   { remote: 'user_settings', local: 'settings' },
   { remote: 'markup_layers', local: 'mlayers' },
   { remote: 'markups', local: 'markups' },
+  { remote: 'doc_folders', local: 'dfolders' },
+  { remote: 'docs', local: 'docs' },
 ]
-const DATA_TABLES = ['units', 'subs', 'sheets', 'pins', 'checks', 'logs', 'mlayers', 'markups']
+const DATA_TABLES = ['units', 'subs', 'sheets', 'pins', 'checks', 'logs', 'mlayers', 'markups', 'dfolders', 'docs']
 
 /** Bulutta henüz kurulmamış tablolar: senkron bunları atlar, kayıtlar kuyrukta bekler. */
 const missingTables = new Set<string>()
@@ -185,6 +189,7 @@ async function ownerOf(table: string, row: AnyRow, uid: string, depth = 0): Prom
   if (table === 'units' && row.parent_id) parent = ['units', row.parent_id]
   else if ((table === 'sheets' || table === 'checks' || table === 'logs') && row.unit_id) parent = ['units', row.unit_id]
   else if ((table === 'pins' || table === 'mlayers' || table === 'markups') && row.sheet_id) parent = ['sheets', row.sheet_id]
+  else if ((table === 'dfolders' || table === 'docs') && row.project_id) parent = ['units', row.project_id]
   if (!parent) return uid
   const pr = await localTable(parent[0]).get(parent[1])
   return pr ? ownerOf(parent[0], pr, uid, depth + 1) : uid
@@ -218,6 +223,10 @@ function byDepth(rows: AnyRow[], all: Map<string, AnyRow>): AnyRow[] {
 /* ---------- Dosyalar ---------- */
 
 async function fileOwner(f: FileRow, uid: string): Promise<string | null> {
+  if (f.kind === 'doc') {
+    const d = await db.docs.get(f.id)
+    return d && !d.deleted_at ? ownerOf('docs', d as AnyRow, uid) : null
+  }
   if (f.kind === 'pdf') {
     const s = await db.sheets.get(f.id)
     return s ? ownerOf('sheets', s as AnyRow, uid) : null
@@ -225,6 +234,8 @@ async function fileOwner(f: FileRow, uid: string): Promise<string | null> {
   const pin = await db.pins.filter((p) => p.photo_ids.includes(f.id) || (p.close_photo_ids ?? []).includes(f.id)).first()
   return pin ? ownerOf('pins', pin as AnyRow, uid) : null
 }
+
+let noDocsBucket = false
 
 async function uploadFiles(uid: string) {
   const files = await db.files.filter((f) => !f.uploaded).toArray()
@@ -235,12 +246,19 @@ async function uploadFiles(uid: string) {
       await db.files.update(f.id, { uploaded: true })
       continue
     }
-    const path = f.kind === 'pdf' ? `${owner}/${f.id}.pdf` : `${owner}/${f.id}.jpg`
-    const { error } = await supabase.storage.from(f.kind === 'pdf' ? 'sheets' : 'photos').upload(path, f.blob, {
+    const path = f.kind === 'pdf' ? `${owner}/${f.id}.pdf` : f.kind === 'doc' ? `${owner}/${f.id}` : `${owner}/${f.id}.jpg`
+    const bucket = f.kind === 'pdf' ? 'sheets' : f.kind === 'doc' ? 'docs' : 'photos'
+    if (bucket === 'docs' && noDocsBucket) continue
+    const { error } = await supabase.storage.from(bucket).upload(path, f.blob, {
       upsert: true,
-      contentType: f.kind === 'pdf' ? 'application/pdf' : 'image/jpeg',
+      contentType: f.kind === 'pdf' ? 'application/pdf' : f.kind === 'doc' ? f.blob.type || 'application/octet-stream' : 'image/jpeg',
     })
     if (error) {
+      if (bucket === 'docs' && /bucket not found/i.test(error.message)) {
+        // Bulutta dosya kovası henüz kurulmadı: dosya cihazda bekler
+        noDocsBucket = true
+        continue
+      }
       if (/row-level security|unauthorized|403/i.test(error.message)) {
         // Yetkim yok (izleyici): dosyayı bırak, döngüye girme
         await db.files.update(f.id, { uploaded: true })
@@ -264,6 +282,27 @@ export async function fetchSheetFile(sheet: Sheet): Promise<Blob | null> {
   if (error || !data) return null
   await db.files.put({ id: sheet.id, kind: 'pdf', blob: data, created_at: new Date().toISOString(), uploaded: true })
   return data
+}
+
+/** Belge cihazda yoksa buluttan indirir ve çevrimdışı kullanım için saklar. */
+export async function fetchDocFile(doc: Doc): Promise<Blob | null> {
+  const owner = ownerFor(doc.owner_id)
+  if (!owner) return null
+  const { data, error } = await supabase.storage.from('docs').download(`${owner}/${doc.id}`)
+  if (error || !data) return null
+  const blob = doc.mime && data.type !== doc.mime ? new Blob([data], { type: doc.mime }) : data
+  await db.files.put({ id: doc.id, kind: 'doc', blob, created_at: new Date().toISOString(), uploaded: true })
+  return blob
+}
+
+/** Bulutta bu hesabın kullandığı alan (kova -> bayt). Kurulu değilse null. */
+export async function cloudUsage(): Promise<Record<string, number> | null> {
+  if (!uidOf()) return null
+  const { data, error } = await supabase.rpc('my_storage_usage')
+  if (error || !Array.isArray(data)) return null
+  const out: Record<string, number> = {}
+  for (const r of data as { bucket: string; bytes: number }[]) out[r.bucket] = Number(r.bytes) || 0
+  return out
 }
 
 const photoInflight = new Map<string, Promise<void>>()
@@ -363,6 +402,11 @@ async function push(uid: string) {
         }
       }
       if (skipTable) break
+      // Silinen belgelerin dosyasını buluttan kaldır (yer açılsın; yalnızca sahibi silebilir)
+      if (t === 'docs') {
+        const gone = rows.filter((r) => r.deleted_at && r.kind === 'file' && owners.get(r.id) === uid).map((r) => `${uid}/${r.id}`)
+        if (gone.length) await supabase.storage.from('docs').remove(gone).catch(() => undefined)
+      }
       // Henüz gönderilmemiş (local) satırlara bulut sahibini yaz
       for (const r of rows) if (r.owner_id === 'local') await localTable(t).update(r.id, { owner_id: owners.get(r.id) })
       await dropOutbox(chunk)
@@ -553,7 +597,7 @@ export async function signOut(force = false): Promise<string | null> {
   const n = await db.outbox.count()
   if (n > 0 && !force) return `${n} kayıt henüz buluta gönderilmedi. İnternete bağlanıp senkronun bitmesini bekle.`
   await supabase.auth.signOut().catch(() => undefined)
-  await Promise.all([db.units, db.sheets, db.pins, db.checks, db.logs, db.subs, db.files, db.settings, db.mlayers, db.markups, db.outbox].map((t) => t.clear()))
+  await Promise.all([db.units, db.sheets, db.pins, db.checks, db.logs, db.subs, db.files, db.settings, db.mlayers, db.markups, db.dfolders, db.docs, db.outbox].map((t) => t.clear()))
   for (const k of ['sp:access', 'sp:owners', 'sp:me', 'sp:project', 'sp:recent']) {
     try {
       localStorage.removeItem(k)

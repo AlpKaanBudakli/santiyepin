@@ -25,7 +25,7 @@ export function fmtSize(b: number): string {
   if (b < 1024) return `${b} B`
   if (b < 1024 * 1024) return `${(b / 1024).toFixed(0)} KB`
   if (b < 1024 * 1024 * 1024) return `${(b / 1024 / 1024).toFixed(1)} MB`
-  return `${(b / 1024 / 1024 / 1024).toFixed(2)} GB`
+  return `${Number((b / 1024 / 1024 / 1024).toFixed(2))} GB`
 }
 
 export const trCompare = (a: string, b: string) => a.localeCompare(b, 'tr', { numeric: true, sensitivity: 'base' })

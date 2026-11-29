@@ -121,6 +121,9 @@ export function Home() {
               <a className="btn" href="#/t" data-testid="subs-link">
                 Taşeronlar
               </a>
+              <a className="btn" href={`#/d/${project.id}`} data-testid="files-link">
+                Dosyalar
+              </a>
             </div>
 
             {recent.length > 0 && (

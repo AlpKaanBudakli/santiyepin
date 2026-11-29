@@ -9,6 +9,8 @@ import { ShareScreen } from './Share'
 import { Login, NewPassword } from './Login'
 import { useSync } from './sync'
 import { LinkScreen } from './LinkScreen'
+import { FilesScreen } from './Files'
+import { ReaderScreen } from './Reader'
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { err: Error | null }> {
   state = { err: null as Error | null }
@@ -45,12 +47,18 @@ type Route =
   | { name: 'table'; id: string }
   | { name: 'share' }
   | { name: 'link'; token: string }
+  | { name: 'files'; project: string; folder: string | null }
+  | { name: 'reader'; doc: string; page: number | null }
 
 function parse(hash: string): Route {
   if (/^#\/t\b/.test(hash)) return { name: 'subs' }
   if (/^#\/paylasim\b/.test(hash)) return { name: 'share' }
   const lk = hash.match(/^#\/l\/([\w-]+)/)
   if (lk) return { name: 'link', token: lk[1] }
+  const d = hash.match(/^#\/d\/([\w-]+)(?:\/([\w-]+))?/)
+  if (d) return { name: 'files', project: d[1], folder: d[2] ?? null }
+  const r = hash.match(/^#\/r\/([\w-]+)(?:\/(\d+))?/)
+  if (r) return { name: 'reader', doc: r[1], page: r[2] ? Number(r[2]) : null }
   const x = hash.match(/^#\/x\/([\w-]+)/)
   if (x) return { name: 'table', id: x[1] }
   const m = hash.match(/^#\/(u|s|e)\/([\w-]+)(?:\/([\w-]+))?(?:\/([\w-]+))?/)
@@ -74,7 +82,11 @@ export function App() {
   if (!sync.session) return <Login />
   return (
     <ErrorBoundary key={location.hash}>
-      {route.name === 'share' ? (
+      {route.name === 'files' ? (
+        <FilesScreen projectId={route.project} folderId={route.folder} />
+      ) : route.name === 'reader' ? (
+        <ReaderScreen docId={route.doc} page={route.page} />
+      ) : route.name === 'share' ? (
         <ShareScreen />
       ) : route.name === 'sheet' ? (
         <SheetScreen sheetId={route.id} pinId={route.pin} />

@@ -77,7 +77,7 @@ export interface Sub extends Base {
 }
 export interface FileRow {
   id: string
-  kind: 'pdf' | 'photo'
+  kind: 'pdf' | 'photo' | 'doc'
   blob: Blob
   created_at: string
   /** Buluta yüklendi mi (ya da buluttan indirildi mi) */
@@ -108,6 +108,30 @@ export interface Markup extends Base {
   size: number | null
 }
 
+/** Proje dosyaları: klasör (iç içe olabilir) */
+export interface DocFolder extends Base {
+  project_id: string
+  parent_id: string | null
+  name: string
+  color: string
+  sort_order: number
+}
+export type DocKind = 'file' | 'link' | 'note'
+/** Proje dosyaları: belge, bağlantı ya da not */
+export interface Doc extends Base {
+  project_id: string
+  folder_id: string | null
+  kind: DocKind
+  name: string
+  mime: string | null
+  size_bytes: number
+  page_count: number | null
+  url: string | null
+  body: string | null
+  /** Yer imleri (sayfa numaraları) */
+  bookmarks: number[]
+}
+
 export interface OutboxRow {
   table: string
   row_id: string
@@ -126,6 +150,8 @@ class SantiyeDB extends Dexie {
   settings!: Table<Setting, string>
   mlayers!: Table<MarkLayer, string>
   markups!: Table<Markup, string>
+  dfolders!: Table<DocFolder, string>
+  docs!: Table<Doc, string>
 
   constructor() {
     super('santiyepin')
@@ -141,6 +167,7 @@ class SantiyeDB extends Dexie {
     })
     this.version(2).stores({ settings: 'key' })
     this.version(3).stores({ mlayers: 'id,sheet_id,deleted_at', markups: 'id,sheet_id,layer_id,deleted_at' })
+    this.version(4).stores({ dfolders: 'id,project_id,parent_id,deleted_at', docs: 'id,project_id,folder_id,deleted_at' })
   }
 }
 
@@ -196,7 +223,7 @@ export async function renameUnitType(oldName: string, newName: string) {
 }
 export const MAX_PDF_BYTES = 30 * 1024 * 1024
 
-type Named = 'units' | 'sheets' | 'pins' | 'checks' | 'logs' | 'subs' | 'mlayers' | 'markups'
+type Named = 'units' | 'sheets' | 'pins' | 'checks' | 'logs' | 'subs' | 'mlayers' | 'markups' | 'dfolders' | 'docs'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const tableOf = (n: Named): Table<any, string> => db[n] as Table<any, string>
 
@@ -555,6 +582,8 @@ export async function exportBackup(): Promise<Blob> {
     checks: await db.checks.toArray(),
     logs: await db.logs.toArray(),
     subs: await db.subs.toArray(),
+    doc_folders: await db.dfolders.toArray(),
+    docs: await db.docs.toArray(),
   }
   return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
 }
@@ -599,4 +628,96 @@ export async function getSetting<T>(key: string, fallback: T): Promise<T> {
 export async function saveSetting(key: string, value: unknown) {
   await db.settings.put({ key, value })
   await mark('settings', key)
+}
+
+/* ---------- Proje dosyaları ---------- */
+
+/** Ücretsiz bulut planında tek dosya sınırı */
+export const MAX_DOC_BYTES = 50 * 1024 * 1024
+export const FOLDER_COLORS = ['#c2410c', '#1d4ed8', '#7c3aed', '#237a36', '#b45309', '#475569', '#be185d', '#0e7490']
+export const SUGGESTED_FOLDERS = ['Sözleşmeler', 'Şartnameler', 'Yönetmelikler', 'Tutanaklar', 'Hakedişler', 'Proje çizimleri', 'Yazışmalar']
+
+export async function addFolder(project_id: string, parent_id: string | null, name: string, color?: string): Promise<DocFolder> {
+  const sib = await db.dfolders.where('project_id').equals(project_id).filter((f) => !f.deleted_at && f.parent_id === parent_id).toArray()
+  const f: DocFolder = {
+    ...base(),
+    project_id,
+    parent_id,
+    name: name.trim(),
+    color: color ?? FOLDER_COLORS[sib.length % FOLDER_COLORS.length],
+    sort_order: sib.reduce((m, x) => Math.max(m, x.sort_order), 0) + 1,
+  }
+  await db.dfolders.add(f)
+  await mark('dfolders', f.id)
+  return f
+}
+
+/** Klasörü, alt klasörlerini ve içindeki her şeyi siler (çöp: bulutta deleted_at) */
+export async function deleteFolder(id: string) {
+  const all = await db.dfolders.filter(alive).toArray()
+  const ids = new Set([id])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const f of all) if (f.parent_id && ids.has(f.parent_id) && !ids.has(f.id)) (ids.add(f.id), (grew = true))
+  }
+  const t = nowIso()
+  await db.transaction('rw', [db.dfolders, db.docs, db.files, db.outbox], async () => {
+    for (const fid of ids) {
+      await db.dfolders.update(fid, { deleted_at: t, updated_at: t })
+      await mark('dfolders', fid)
+    }
+    const docs = await db.docs.where('folder_id').anyOf([...ids]).filter(alive).toArray()
+    for (const d of docs) {
+      await db.docs.update(d.id, { deleted_at: t, updated_at: t })
+      await mark('docs', d.id)
+      await db.files.delete(d.id)
+    }
+  })
+}
+
+export async function folderImpact(id: string) {
+  const all = await db.dfolders.filter(alive).toArray()
+  const ids = new Set([id])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const f of all) if (f.parent_id && ids.has(f.parent_id) && !ids.has(f.id)) (ids.add(f.id), (grew = true))
+  }
+  const docs = await db.docs.where('folder_id').anyOf([...ids]).filter(alive).count()
+  return { folders: ids.size - 1, docs }
+}
+
+function newDoc(project_id: string, folder_id: string | null, kind: DocKind, name: string): Doc {
+  return { ...base(), project_id, folder_id, kind, name: name.trim(), mime: null, size_bytes: 0, page_count: null, url: null, body: null, bookmarks: [] }
+}
+
+/** Dosya ekler: cihaza kaydedilir, internet olunca buluta yüklenir */
+export async function addDocFile(project_id: string, folder_id: string | null, blob: Blob, name: string, pageCount: number | null): Promise<Doc> {
+  const d: Doc = { ...newDoc(project_id, folder_id, 'file', name), mime: blob.type || null, size_bytes: blob.size, page_count: pageCount }
+  await db.transaction('rw', [db.docs, db.files, db.outbox], async () => {
+    await db.docs.add(d)
+    await db.files.put({ id: d.id, kind: 'doc', blob, created_at: nowIso() })
+    await mark('docs', d.id)
+  })
+  return d
+}
+
+export async function addDocLink(project_id: string, folder_id: string | null, name: string, url: string): Promise<Doc> {
+  const d: Doc = { ...newDoc(project_id, folder_id, 'link', name), url: url.trim() }
+  await db.docs.add(d)
+  await mark('docs', d.id)
+  return d
+}
+
+export async function addDocNote(project_id: string, folder_id: string | null, name: string, body: string): Promise<Doc> {
+  const d: Doc = { ...newDoc(project_id, folder_id, 'note', name), body, size_bytes: new Blob([body]).size }
+  await db.docs.add(d)
+  await mark('docs', d.id)
+  return d
+}
+
+export async function deleteDoc(id: string) {
+  await softDelete('docs', id)
+  await db.files.delete(id)
 }
