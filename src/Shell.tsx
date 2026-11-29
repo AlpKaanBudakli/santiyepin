@@ -7,6 +7,8 @@ import { Icon, type IconName } from './Icon'
 import { openPdfBlob } from './pdf'
 import { fetchSheetFile, setGuest, signOut, useSync, type SyncState } from './sync'
 import { Tree } from './Tree'
+import { ThemeSheet } from './Theme'
+import { useTheme } from './theme'
 import { fmtSize, trCompare } from './util'
 
 /* ---------- Geçerli proje ---------- */
@@ -362,6 +364,8 @@ export function MoreScreen() {
   const pid = useProjectId() ?? null
   const project = useLiveQuery(() => (pid ? db.units.get(pid) : undefined), [pid])
   const [acct, setAcct] = useState(false)
+  const [themeOpen, setThemeOpen] = useState(false)
+  const [theme] = useTheme()
   const [device, setDevice] = useState('')
   const checks = useLiveQuery(() => db.checks.filter(alive).count(), [])
   useEffect(() => {
@@ -430,6 +434,10 @@ export function MoreScreen() {
           )}
         </section>
         <section className="menu-group">
+          <h4 className="section-label">GÖRÜNÜM</h4>
+          <Item onClick={() => setThemeOpen(true)} icon="palette" title="Tema ve görünüm" sub={`${{ sistem: 'Sistem', acik: 'Açık', koyu: 'Koyu', gunes: 'Güneş' }[theme.mode]} tema · vurgu rengi · yazı boyutu`} testid="theme-item" />
+        </section>
+        <section className="menu-group">
           <h4 className="section-label">CİHAZ</h4>
           <Item
             onClick={async () => {
@@ -462,6 +470,7 @@ export function MoreScreen() {
         <p className="muted small-text foot-note center">ŞantiyePin · ücretsiz · çevrimdışı çalışır</p>
       </main>
       {acct && <AccountSheet onClose={() => setAcct(false)} />}
+      {themeOpen && <ThemeSheet onClose={() => setThemeOpen(false)} />}
       <BottomNav active="daha" />
     </div>
   )
@@ -518,6 +527,8 @@ export function SideNav({ active }: { active: SideKey | null }) {
   const pid = useProjectId() ?? null
   const [menu, setMenu] = useState(false)
   const [picker, setPicker] = useState(false)
+  const [themeOpen, setThemeOpen] = useState(false)
+  const [theme] = useTheme()
   const [name, setName] = useState('')
   const project = pid && data ? data.byId.get(pid) : null
   const roots = data?.kids(null) ?? []
@@ -632,9 +643,13 @@ export function SideNav({ active }: { active: SideKey | null }) {
             <small className="ellipsis block">{s.session ? 'Hesap, yedek, ayarlar' : 'Yedek, ayarlar'}</small>
           </span>
         </a>
+        <button className="side-theme" onClick={() => setThemeOpen(true)} aria-label="Tema ve görünüm" title="Tema ve görünüm" data-testid="side-theme">
+          <Icon name={theme.mode === 'koyu' ? 'moon' : 'sun'} size={20} />
+        </button>
         <CloudButton />
         </div>
       </div>
+      {themeOpen && <ThemeSheet onClose={() => setThemeOpen(false)} />}
       {picker && data && pid && <PlanPicker data={data} projectId={pid} onClose={() => setPicker(false)} />}
     </aside>
   )

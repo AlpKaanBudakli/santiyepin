@@ -10,6 +10,16 @@
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="icon-192.png" />
     <title>ŞantiyePin</title>
+    <script>
+      // Tema: sayfa çizilmeden önce uygula (koyu temada beyaz parlama olmasın)
+      try {
+        var t = JSON.parse(localStorage.getItem('sp:theme') || '{}'), m = t.mode || 'sistem'
+        var d = m === 'koyu' || (m === 'sistem' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.theme = m === 'gunes' ? 'sun' : d ? 'dark' : 'light'
+        if (t.accent) document.documentElement.style.setProperty('--accent', t.accent)
+        if (t.scale) document.documentElement.style.setProperty('--text-scale', t.scale)
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
