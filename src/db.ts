@@ -219,9 +219,20 @@ export async function createUnits(parent_id: string | null, text: string): Promi
   return out
 }
 
+/** Kullanıcının kendi test şablonu (yoksa varsayılan 5 madde). Bulutla eşitlenir. */
+export async function getCheckTemplate(): Promise<string[]> {
+  const r = await db.settings.get('check_template')
+  return Array.isArray(r?.value) && (r!.value as string[]).length ? (r!.value as string[]) : DEFAULT_CHECKS
+}
+export async function saveCheckTemplate(titles: string[]) {
+  await db.settings.put({ key: 'check_template', value: titles.map((t) => t.trim()).filter(Boolean) })
+  await mark('settings', 'check_template')
+}
+
 export async function addDefaultChecks(unit_id: string) {
   const existing = await db.checks.where('unit_id').equals(unit_id).filter(alive).count()
-  const rows: Check[] = DEFAULT_CHECKS.map((title, i) => ({
+  const template = await getCheckTemplate()
+  const rows: Check[] = template.map((title, i) => ({
     ...base(),
     unit_id,
     title,

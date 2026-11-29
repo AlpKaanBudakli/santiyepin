@@ -18,6 +18,9 @@ import {
   unitStats,
   type AnswerType,
   type Check,
+  type LogRow,
+  getCheckTemplate,
+  saveCheckTemplate,
   type CheckStatus,
   type Sheet,
   type Unit,
@@ -174,6 +177,8 @@ function Sheets({ unit }: { unit: Unit }) {
 function Checks({ unit }: { unit: Unit }) {
   const checks = useLiveQuery(() => db.checks.where('unit_id').equals(unit.id).filter(alive).toArray(), [unit.id])
   const [open, setOpen] = useState<string | null>(null)
+  const template = useLiveQuery(getCheckTemplate, [])
+  const [saved, setSaved] = useState(false)
   if (!checks) return null
   const list = [...checks].sort((a, b) => a.sort_order - b.sort_order)
   const done = list.filter((c) => c.status === 'onaylandi').length
@@ -197,8 +202,9 @@ function Checks({ unit }: { unit: Unit }) {
         <div className="empty-tests">
           <p className="muted">Bu katmanda test listesi yok.</p>
           <button className="btn dashed" onClick={() => void addDefaultChecks(unit.id)} data-testid="apply-template">
-            Şablon uygula: Kat teslim testleri (5 madde)
+            Şablon uygula ({template?.length ?? 5} madde)
           </button>
+          {template && <small className="muted">{template.join(' · ')}</small>}
         </div>
       )}
       <ul className="rows">
@@ -206,6 +212,19 @@ function Checks({ unit }: { unit: Unit }) {
           <CheckRow key={c.id} c={c} open={open === c.id} toggle={() => setOpen(open === c.id ? null : c.id)} />
         ))}
       </ul>
+      {list.length > 0 && (
+        <button
+          className="link-btn"
+          onClick={async () => {
+            if (!confirm('Bu listedeki madde adları, bundan sonra “Şablon uygula” dediğinde gelecek şablon olsun mu?')) return
+            await saveCheckTemplate(list.map((c) => c.title))
+            setSaved(true)
+          }}
+          data-testid="save-template"
+        >
+          {saved ? 'Şablon kaydedildi ✓' : 'Bu listeyi şablon olarak kaydet'}
+        </button>
+      )}
     </section>
   )
 }
@@ -216,10 +235,23 @@ function CheckRow({ c, open, toggle }: { c: Check; open: boolean; toggle: () => 
       <div className="row clickable" onClick={toggle}>
         <span className={`dot st-chk-${c.status}`} />
         <span className="grow">{c.title}</span>
+        <small className="muted" aria-hidden="true">{open ? '▴' : '▾'}</small>
         <small className="muted">{CHECK_LABEL[c.status]}</small>
       </div>
       {open && (
         <div className="check-body">
+          <label className="field">
+            Madde adı
+            <input
+              defaultValue={c.title}
+              onBlur={(e) => {
+                const v = e.target.value.trim()
+                if (v && v !== c.title) void patch<Check>('checks', c.id, { title: v })
+              }}
+              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+              data-testid="check-title"
+            />
+          </label>
           <select value={c.status} onChange={(e) => void setCheckStatus(c, e.target.value as CheckStatus)}>
             {(Object.keys(CHECK_LABEL) as CheckStatus[]).map((k) => (
               <option key={k} value={k}>
@@ -250,6 +282,7 @@ function CheckRow({ c, open, toggle }: { c: Check; open: boolean; toggle: () => 
 function Logs({ unit }: { unit: Unit }) {
   const logs = useLiveQuery(() => db.logs.where('unit_id').equals(unit.id).filter(alive).toArray(), [unit.id])
   const [folder, setFolder] = useState<string>('Hepsi')
+  const [editId, setEditId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [title, setTitle] = useState('')
   const [kind, setKind] = useState<AnswerType>('yuzde')
@@ -334,19 +367,22 @@ function Logs({ unit }: { unit: Unit }) {
       )}
       {shown.length === 0 && !adding && <p className="muted">Kayıt yok.</p>}
       <ul className="rows">
-        {shown.slice(0, 100).map((l) => (
-          <li key={l.id} className="row">
-            <span className="grow">
-              <small className="tag">{l.folder}</small> {l.title}
-              <br />
-              <small className="muted">{l.logged_on}</small>
-            </span>
-            <b>{show(l)}</b>
-            <button className="icon-btn" aria-label="Sil" onClick={() => confirm('Kayıt silinsin mi?') && void softDelete('logs', l.id)}>
-              🗑
-            </button>
-          </li>
-        ))}
+        {shown.slice(0, 100).map((l) =>
+          editId === l.id ? (
+            <li key={l.id}>
+              <LogEdit log={l} folders={folders} onDone={() => setEditId(null)} />
+            </li>
+          ) : (
+            <li key={l.id} className="row clickable" onClick={() => setEditId(l.id)} data-testid="log-row">
+              <span className="grow">
+                <small className="tag">{l.folder}</small> {l.title}
+                <br />
+                <small className="muted">{l.logged_on} · düzenlemek için dokun</small>
+              </span>
+              <b>{show(l)}</b>
+            </li>
+          ),
+        )}
       </ul>
       {shown.length > 100 && <p className="muted">İlk 100 kayıt gösteriliyor.</p>}
     </section>
@@ -429,3 +465,69 @@ export function UnitScreen({ unitId }: { unitId: string }) {
   )
 }
 
+
+function LogEdit({ log, folders, onDone }: { log: LogRow; folders: string[]; onDone: () => void }) {
+  const [title, setTitle] = useState(log.title)
+  const [folder, setFolder] = useState(log.folder)
+  const [date, setDate] = useState(log.logged_on)
+  const [val, setVal] = useState(log.answer_type === 'yuzde' || log.answer_type === 'sayi' ? String(log.value_numeric ?? '') : (log.value_text ?? ''))
+  const save = async () => {
+    if (!title.trim()) return
+    const p: Partial<LogRow> = { title: title.trim(), folder: folder.trim() || 'Karışık', logged_on: date || log.logged_on }
+    if (log.answer_type === 'yuzde' || log.answer_type === 'sayi') {
+      let n = parseFloat(val.replace(',', '.'))
+      if (Number.isNaN(n)) return
+      if (log.answer_type === 'yuzde') n = Math.min(100, Math.max(0, n))
+      p.value_numeric = n
+    } else p.value_text = val
+    await patch<LogRow>('logs', log.id, p)
+    onDone()
+  }
+  return (
+    <div className="add-form edit-box">
+      <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Başlık" data-testid="log-edit-title" />
+      <div className="inline-add no-margin">
+        <select value={folder} onChange={(e) => setFolder(e.target.value)} aria-label="Klasör">
+          {[...new Set([...folders, folder])].map((f) => (
+            <option key={f}>{f}</option>
+          ))}
+        </select>
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Tarih" />
+      </div>
+      {log.answer_type === 'evet_hayir' ? (
+        <select value={val} onChange={(e) => setVal(e.target.value)} aria-label="Değer">
+          <option>Evet</option>
+          <option>Hayır</option>
+        </select>
+      ) : (
+        <input
+          value={val}
+          onChange={(e) => setVal(e.target.value)}
+          inputMode={log.answer_type === 'metin' ? 'text' : 'decimal'}
+          placeholder={log.answer_type === 'yuzde' ? '0–100' : 'Değer'}
+          aria-label="Değer"
+          data-testid="log-edit-value"
+        />
+      )}
+      <div className="inline-add no-margin">
+        <button className="btn primary grow" onClick={() => void save()} data-testid="log-edit-save">
+          Kaydet
+        </button>
+        <button
+          className="btn danger"
+          onClick={async () => {
+            if (confirm('Kayıt silinsin mi?')) {
+              await softDelete('logs', log.id)
+              onDone()
+            }
+          }}
+        >
+          Sil
+        </button>
+        <button className="btn" onClick={onDone}>
+          Vazgeç
+        </button>
+      </div>
+    </div>
+  )
+}

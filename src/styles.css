@@ -249,3 +249,4 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; }
 .bottom-sheet .field { margin: 8px 0; }
 .chip-select { appearance: none; -webkit-appearance: none; width: auto; max-width: 170px; padding: 6px 26px 6px 12px; border-radius: 999px; font-size: .88rem; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%236b7280'/%3E%3C/svg%3E") no-repeat right 10px center; flex: 0 0 auto; }
 .chip-select.on { background-color: var(--ink); color: #fff; }
+.edit-box { padding: 10px 0; border-top: 1px solid var(--line); }
