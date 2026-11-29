@@ -11,6 +11,7 @@ import { useSync } from './sync'
 import { LinkScreen } from './LinkScreen'
 import { FilesScreen } from './Files'
 import { ReaderScreen } from './Reader'
+import { BottomNav, MoreScreen, TreeScreen, type TabKey } from './Shell'
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { err: Error | null }> {
   state = { err: null as Error | null }
@@ -48,10 +49,14 @@ type Route =
   | { name: 'share' }
   | { name: 'link'; token: string }
   | { name: 'files'; project: string; folder: string | null }
+  | { name: 'tree' }
+  | { name: 'more' }
   | { name: 'reader'; doc: string; page: number | null }
 
 function parse(hash: string): Route {
   if (/^#\/t\b/.test(hash)) return { name: 'subs' }
+  if (/^#\/y\b/.test(hash)) return { name: 'tree' }
+  if (/^#\/m\b/.test(hash)) return { name: 'more' }
   if (/^#\/paylasim\b/.test(hash)) return { name: 'share' }
   const lk = hash.match(/^#\/l\/([\w-]+)/)
   if (lk) return { name: 'link', token: lk[1] }
@@ -79,10 +84,16 @@ export function App() {
   if (route.name === 'link') return <LinkScreen token={route.token} />
   if (!sync.ready) return <div className="center-msg">ŞantiyePin açılıyor…</div>
   if (sync.recovery) return <NewPassword />
-  if (!sync.session) return <Login />
-  return (
+  if (!sync.session && !sync.guest) return <Login />
+  const navFor: Partial<Record<Route['name'], TabKey>> = { unit: 'yapi', list: 'eksik', files: 'dosya', subs: 'daha', table: 'daha', share: 'daha' }
+  const nav = navFor[route.name]
+  const screen = (
     <ErrorBoundary key={location.hash}>
-      {route.name === 'files' ? (
+      {route.name === 'tree' ? (
+        <TreeScreen />
+      ) : route.name === 'more' ? (
+        <MoreScreen />
+      ) : route.name === 'files' ? (
         <FilesScreen projectId={route.project} folderId={route.folder} />
       ) : route.name === 'reader' ? (
         <ReaderScreen docId={route.doc} page={route.page} />
@@ -102,5 +113,13 @@ export function App() {
         <Home />
       )}
     </ErrorBoundary>
+  )
+  return nav ? (
+    <div className="has-nav">
+      {screen}
+      <BottomNav active={nav} />
+    </div>
+  ) : (
+    screen
   )
 }

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { createUnits, deleteUnit, patch, unitDeleteImpact, type Unit } from './db'
 import { loadPref, savePref, type AllData } from './data'
 
-/** İç içe açılan katman ağacı. Her açık katmanın en altında kendi "katman ekle" satırı vardır. */
+/** Yapı ağacı: iç içe açılan bölümler. Her açık bölümün en altında kendi "bölüm ekle" satırı vardır. */
 export function Tree({ data, rootId, rootLabel }: { data: AllData; rootId: string; rootLabel: string }) {
   const [open, setOpen] = useState<Record<string, boolean>>(() => loadPref('open', {}))
   const [adding, setAdding] = useState<string | null>(null)
@@ -47,18 +47,18 @@ function Node({ u, depth, data, open, toggle, adding, setAdding, expand }: NodeP
   return (
     <div className={`tnode d${Math.min(depth, 4)}${isOpen ? ' open' : ''}`}>
       <div className="trow">
-        <button className="tarrow" onClick={() => toggle(u.id)} aria-label={isOpen ? 'Katmanı kapat' : 'Katmanı aç'} aria-expanded={isOpen}>
+        <button className="tarrow" onClick={() => toggle(u.id)} aria-label={isOpen ? 'Bölümü kapat' : 'Bölümü aç'} aria-expanded={isOpen}>
           {isOpen ? '▾' : '▸'}
         </button>
         <a className="tname" href={`#/u/${u.id}`}>
           <span className="tlabel">
             <span className={depth === 0 ? 'strong' : ''}>{u.name}</span>
-            <small>{kids.length ? `${kids.length} alt katman` : 'alt katman yok'}</small>
+            <small>{kids.length ? `${kids.length} alt bölüm` : 'alt bölüm yok'}</small>
           </span>
           {t.red > 0 && <span className="cnt red">{t.red}</span>}
           {t.yellow > 0 && <span className="cnt yellow">{t.yellow}</span>}
         </a>
-        <button className="icon-btn tmore edit-only" onClick={() => setMenu((v) => !v)} aria-label="Katman menüsü">
+        <button className="icon-btn tmore edit-only" onClick={() => setMenu((v) => !v)} aria-label="Bölüm menüsü">
           ⋯
         </button>
         {menu && (
@@ -78,7 +78,7 @@ function Node({ u, depth, data, open, toggle, adding, setAdding, expand }: NodeP
                 setMenu(false)
                 const i = await unitDeleteImpact(u.id)
                 const extra =
-                  i.units + i.sheets + i.pins > 0 ? `\n\nİçindeki ${i.units} alt katman, ${i.sheets} pafta ve ${i.pins} pim de silinir.` : ''
+                  i.units + i.sheets + i.pins > 0 ? `\n\nİçindeki ${i.units} alt bölüm, ${i.sheets} pafta ve ${i.pins} eksik de silinir.` : ''
                 if (confirm(`“${u.name}” silinsin mi?${extra}`)) await deleteUnit(u.id)
               }}
             >
@@ -92,7 +92,7 @@ function Node({ u, depth, data, open, toggle, adding, setAdding, expand }: NodeP
           {kids.map((k) => (
             <Node key={k.id} u={k} depth={depth + 1} data={data} open={open} toggle={toggle} adding={adding} setAdding={setAdding} expand={expand} />
           ))}
-          <AddRow parentId={u.id} label={`${u.name} içine katman ekle`} depth={depth + 1} adding={adding} setAdding={setAdding} expand={expand} />
+          <AddRow parentId={u.id} label={`${u.name} içine bölüm ekle`} depth={depth + 1} adding={adding} setAdding={setAdding} expand={expand} />
         </div>
       )}
     </div>
@@ -139,7 +139,7 @@ function AddRow({
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && void save()}
         placeholder="Örn. Daire 1, Daire 2, Daire 3"
-        aria-label="Katman adı"
+        aria-label="Bölüm adı"
         data-testid="layer-name"
       />
       <small className="muted">Birden fazla eklemek için virgülle ayır.</small>

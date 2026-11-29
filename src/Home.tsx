@@ -1,21 +1,23 @@
-import { useEffect, useState } from 'react'
-import { awaitingApproval, createUnit, deleteUnit, exportBackup, patch, unitDeleteImpact, type Unit } from './db'
+import { useState } from 'react'
+import { awaitingApproval, createUnit, deleteUnit, patch, unitDeleteImpact, type Unit } from './db'
 import { loadPref, savePref, useAll, type AllData } from './data'
-import { SyncBadge } from './Account'
 import { canEditOwner, useSync, type SyncState } from './sync'
-import { Tree } from './Tree'
-import { fmtSize } from './util'
+import { Icon, StatusGlyph } from './Icon'
+import { createSampleProject } from './sample'
+import { AddPinFab, BottomNav, CloudButton, GuestBanner, GuestNudge, KIND_ICON, KIND_LABEL, PlanPicker, PlanThumb, openCount, projectSheets, useGlobalSearch, type SearchHit } from './Shell'
 
 export function Home() {
   const data = useAll()
   const sync = useSync()
   const [pid, setPid] = useState<string | null>(() => loadPref<string | null>('project', null))
   const [switcher, setSwitcher] = useState(false)
+  const [picker, setPicker] = useState<'add' | 'open' | null>(null)
   const [q, setQ] = useState('')
+  const projects = data?.kids(null) ?? []
+  const project = data ? ((pid && data.byId.get(pid) && !data.byId.get(pid)!.parent_id ? data.byId.get(pid) : projects[0]) ?? null) : null
+  const hits = useGlobalSearch(data, project?.id ?? null, q)
   if (!data) return <div className="center-msg">Yükleniyor…</div>
 
-  const projects = data.kids(null)
-  const project = (pid && data.byId.get(pid) && !data.byId.get(pid)!.parent_id ? data.byId.get(pid) : projects[0]) ?? null
   const choose = (id: string) => {
     setPid(id)
     savePref('project', id)
@@ -25,41 +27,37 @@ export function Home() {
   if (!project) return <Welcome onCreated={choose} />
   const ro = !canEditOwner(project.owner_id, sync)
   const sharedBy = ownerLabel(project.owner_id, sync)
-
-  const t = data.tally(project.id)
-  const waiting = data.waiting(project.id)
-  const overdue = data.overdue(project.id)
   const ids = data.descendants(project.id)
-  const approvals = data.pins.filter((p) => awaitingApproval(p) && ids.has(data.pinUnit(p) ?? '')).length
-  const recent = loadPref<string[]>('recent', [])
-    .filter((id) => id !== project.id && ids.has(id))
-    .slice(0, 5)
+  const sheets = projectSheets(data, project.id)
+  const recentUnits = loadPref<string[]>('recent', [])
+    .filter((id) => id !== project.id && ids.has(id) && data.byId.get(id))
+    .slice(0, 6)
     .map((id) => data.byId.get(id)!)
-  const ql = q.trim().toLocaleLowerCase('tr')
-  const results = ql
-    ? [...ids]
-        .map((id) => data.byId.get(id)!)
-        .filter((u) => u.id !== project.id && u.name.toLocaleLowerCase('tr').includes(ql))
-        .slice(0, 40)
-    : []
+  const sections = ids.size - 1
+  const ql = q.trim()
 
   return (
-    <div className={`page${ro ? ' ro' : ''}`}>
-      <header className="topbar">
+    <div className={`page tabbed${ro ? ' ro' : ''}`} data-testid="home">
+      <header className="topbar home-top">
         <button className="project-btn" onClick={() => setSwitcher(true)} data-testid="project-switch">
-          <small>{sharedBy ? `${sharedBy} paylaşıyor` : 'Proje'}</small>
-          <strong>{project.name} ▾</strong>
+          <span className="proj-avatar" aria-hidden="true">
+            {initials(project.name)}
+          </span>
+          <span className="proj-text">
+            <small>{sharedBy ? `${sharedBy} paylaşıyor` : `${sections} bölüm · ${sheets.length} plan`}</small>
+            <strong>
+              {project.name} <span className="caret">▾</span>
+            </strong>
+          </span>
         </button>
-        <SyncBadge />
+        <CloudButton />
       </header>
       <main>
+        <GuestBanner />
         {sharedBy && <ShareBanner ro={ro} by={sharedBy} />}
         <label className="search">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <circle cx="11" cy="11" r="7" />
-            <path d="M20 20l-4-4" />
-          </svg>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ara: oda, daire, kat…" aria-label="Ara" data-testid="search" />
+          <Icon name="search" size={18} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Bölüm, eksik, taşeron, dosya ara" aria-label="Ara" data-testid="search" />
           {q && (
             <button className="icon-btn" onClick={() => setQ('')} aria-label="Aramayı temizle">
               ✕
@@ -68,112 +66,266 @@ export function Home() {
         </label>
 
         {ql ? (
-          <section className="card">
-            {results.length === 0 && <p className="muted">Sonuç yok.</p>}
-            <ul className="rows">
-              {results.map((u) => (
-                <li key={u.id}>
-                  <a className="row clickable" href={`#/u/${u.id}`}>
-                    <span className="grow">
-                      <b>{u.name}</b>
-                      <br />
-                      <small className="muted">{data.path(u.id)}</small>
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <SearchResults hits={hits} q={ql} />
         ) : (
           <>
-            <div className="summary">
-              <a href={`#/e/${project.id}/kirmizi`} className="sum red" data-testid="sum-red">
-                <b>{t.red}</b>
-                <small>Açık</small>
-              </a>
-              <a href={`#/e/${project.id}/sari`} className="sum yellow">
-                <b>{t.yellow}</b>
-                <small>Devam</small>
-              </a>
-              <a href={`#/e/${project.id}/yesil`} className="sum green">
-                <b>{t.green}</b>
-                <small>Bitti</small>
-              </a>
-            </div>
-            {overdue > 0 && (
-              <a className="notice late" href={`#/e/${project.id}/gecikmis`} data-testid="overdue">
-                {overdue} eksiğin termini geçti — listeyi aç
-              </a>
-            )}
-            {approvals > 0 && (
-              <a className="notice info" href={`#/e/${project.id}/onay`} data-testid="approvals">
-                {approvals} eksik için taşeron “yaptım” dedi — onayla
-              </a>
-            )}
-            {waiting > 0 && <div className="notice">{waiting} test maddesi onay bekliyor</div>}
-            <div className="quick">
-              <a className="btn" href={`#/e/${project.id}/acik`}>
-                Eksikler · rapor
-              </a>
-              <a className="btn" href={`#/x/${project.id}`} data-testid="table-link">
-                Genel tablo
-              </a>
-              <a className="btn" href="#/t" data-testid="subs-link">
-                Taşeronlar
-              </a>
-              <a className="btn" href={`#/d/${project.id}`} data-testid="files-link">
-                Dosyalar
-              </a>
-            </div>
+            <Onboarding data={data} project={project} onPick={() => setPicker('add')} ro={ro} />
+            <TodayCard data={data} projectId={project.id} />
 
-            {recent.length > 0 && (
+            {sheets.length > 0 && (
               <>
-                <h4 className="section-label">SON AÇTIKLARIN</h4>
-                <div className="recents">
-                  {recent.map((u) => (
-                    <a key={u.id} className="recent" href={`#/u/${u.id}`}>
-                      <small className="muted">{data.path(u.id) || project.name}</small>
-                      <b>{u.name}</b>
-                    </a>
-                  ))}
+                <div className="section-head">
+                  <h4 className="section-label">PLANLAR</h4>
+                  <button className="link-btn" onClick={() => setPicker('open')} data-testid="all-plans">
+                    Tümü ({sheets.length})
+                  </button>
+                </div>
+                <div className="plan-cards" data-testid="plan-cards">
+                  {sheets.slice(0, 8).map((s) => {
+                    const n = openCount(data, s.id)
+                    return (
+                      <a key={s.id} className="plan-card" href={`#/s/${s.id}`} data-testid="plan-card">
+                        <PlanThumb sheet={s} />
+                        <span className="pc-body">
+                          <b>{s.code}</b>
+                          <small className="muted">{data.byId.get(s.unit_id)?.name}</small>
+                        </span>
+                        {n > 0 && <span className="cnt red pc-cnt">{n}</span>}
+                      </a>
+                    )
+                  })}
                 </div>
               </>
             )}
 
-            <div className="section-head">
-              <h4 className="section-label">YAPI</h4>
-              <small className="muted">eksik: açık / devam</small>
-            </div>
-            <Tree data={data} rootId={project.id} rootLabel="Blok / ana katman ekle" />
-            <Footer />
+            {recentUnits.length > 0 && (
+              <>
+                <h4 className="section-label">SON AÇTIĞIN BÖLÜMLER</h4>
+                <div className="recents">
+                  {recentUnits.map((u) => {
+                    const t = data.tally(u.id)
+                    return (
+                      <a key={u.id} className="recent" href={`#/u/${u.id}`}>
+                        <small className="muted ellipsis">{data.path(u.id).split(' › ').slice(1).join(' › ') || project.name}</small>
+                        <b>{u.name}</b>
+                        {t.red + t.yellow > 0 && (
+                          <span className="recent-cnt">
+                            <StatusGlyph status="kirmizi" size={11} /> {t.red} <StatusGlyph status="sari" size={11} /> {t.yellow}
+                          </span>
+                        )}
+                      </a>
+                    )
+                  })}
+                </div>
+              </>
+            )}
+            <a className="tree-link" href="#/y" data-testid="tree-link">
+              <Icon name="tree" size={20} />
+              <span className="grow">
+                <b>Yapı ağacı</b>
+                <small className="muted">{sections ? `${sections} bölüm · blok, kat, daire…` : 'Blok, kat, daire ekle'}</small>
+              </span>
+              <Icon name="chevron" size={18} />
+            </a>
           </>
         )}
       </main>
+      {!ro && <AddPinFab data={data} projectId={project.id} />}
+      <BottomNav active="ozet" />
+      <GuestNudge data={data} />
+      {picker && <PlanPicker data={data} projectId={project.id} mode={picker} title={picker === 'add' ? undefined : 'Planlar'} onClose={() => setPicker(null)} />}
       {switcher && <ProjectSwitcher data={data} sync={sync} current={project} onChoose={choose} onClose={() => setSwitcher(false)} />}
     </div>
   )
 }
 
+const initials = (n: string) =>
+  n
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toLocaleUpperCase('tr'))
+    .join('')
+
+function SearchResults({ hits, q }: { hits: SearchHit[]; q: string }) {
+  if (q.length < 2) return <p className="muted small-text">En az 2 harf yaz.</p>
+  if (!hits.length) return <p className="muted small-text">“{q}” ile eşleşen bölüm, eksik, taşeron ya da dosya yok.</p>
+  const groups = (['bolum', 'eksik', 'taseron', 'dosya'] as const).map((k) => [k, hits.filter((h) => h.kind === k)] as const).filter(([, l]) => l.length)
+  return (
+    <div data-testid="search-results">
+      {groups.map(([k, list]) => (
+        <section key={k}>
+          <h4 className="section-label">
+            {KIND_LABEL[k]} · {list.length}
+          </h4>
+          <ul className="card rows tight">
+            {list.slice(0, 20).map((h) => (
+              <li key={h.id}>
+                <a className="row clickable" href={h.href}>
+                  {h.status ? <StatusGlyph status={h.status} size={16} /> : <Icon name={KIND_ICON[k]} size={18} className="muted" />}
+                  <span className="grow">
+                    <b className="ellipsis block">{h.title}</b>
+                    <small className="muted ellipsis block">{h.sub}</small>
+                  </span>
+                  <Icon name="chevron" size={16} className="muted" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+/** Sabah sorusu: ne gecikti, kim onay bekliyor, bu hafta ne oldu? */
+function TodayCard({ data, projectId }: { data: AllData; projectId: string }) {
+  const ids = data.descendants(projectId)
+  const pins = data.pins.filter((p) => ids.has(data.pinUnit(p) ?? ''))
+  const t = data.tally(projectId)
+  const total = t.red + t.yellow + t.green
+  const overdue = data.overdue(projectId)
+  const approvals = pins.filter(awaitingApproval).length
+  const waiting = data.waiting(projectId)
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString()
+  const opened = pins.filter((p) => p.created_at >= weekAgo).length
+  const closed = pins.filter((p) => p.closed_at && p.closed_at >= weekAgo).length
+  const pct = total ? Math.round((t.green / total) * 100) : 0
+  const today = new Date().toLocaleDateString('tr', { day: 'numeric', month: 'long', weekday: 'long' })
+  const alerts: { href: string; icon: 'clock' | 'inbox' | 'test'; text: string; cls: string; testid: string }[] = []
+  if (overdue) alerts.push({ href: `#/e/${projectId}/gecikmis`, icon: 'clock', text: `${overdue} eksiğin termini geçti`, cls: 'late', testid: 'overdue' })
+  if (approvals) alerts.push({ href: `#/e/${projectId}/onay`, icon: 'inbox', text: `${approvals} eksik için taşeron “yaptım” dedi`, cls: 'info', testid: 'approvals' })
+  if (waiting) alerts.push({ href: `#/x/${projectId}`, icon: 'test', text: `${waiting} test maddesi onay bekliyor`, cls: 'neutral', testid: 'waiting' })
+  return (
+    <section className="today card" data-testid="today">
+      <div className="today-head">
+        <b>Bugün</b>
+        <small className="muted">{today}</small>
+      </div>
+      {alerts.length > 0 && (
+        <div className="alerts">
+          {alerts.map((a) => (
+            <a key={a.testid} className={`alert ${a.cls}`} href={a.href} data-testid={a.testid}>
+              <Icon name={a.icon} size={18} />
+              <span className="grow">{a.text}</span>
+              <Icon name="chevron" size={16} />
+            </a>
+          ))}
+        </div>
+      )}
+      {total > 0 ? (
+        <>
+          <div className="status-row">
+            <a href={`#/e/${projectId}/kirmizi`} className="st-cell" data-testid="sum-red">
+              <StatusGlyph status="kirmizi" size={16} />
+              <b>{t.red}</b>
+              <small>Açık</small>
+            </a>
+            <a href={`#/e/${projectId}/sari`} className="st-cell">
+              <StatusGlyph status="sari" size={16} />
+              <b>{t.yellow}</b>
+              <small>Devam</small>
+            </a>
+            <a href={`#/e/${projectId}/yesil`} className="st-cell">
+              <StatusGlyph status="yesil" size={16} />
+              <b>{t.green}</b>
+              <small>Bitti</small>
+            </a>
+          </div>
+          <div className="progress" role="img" aria-label={`Eksiklerin yüzde ${pct}'i kapandı`}>
+            <span style={{ width: `${pct}%` }} />
+          </div>
+          <small className="muted">
+            %{pct} kapandı · bu hafta {opened} yeni, {closed} kapanan
+          </small>
+        </>
+      ) : (
+        !alerts.length && <p className="muted small-text no-margin">Henüz eksik yok. Sağ alttaki “+ Eksik” ile bir plana ilk eksiği işaretle.</p>
+      )}
+    </section>
+  )
+}
+
+/** Yeni projede ilk üç adım */
+function Onboarding({ data, project, onPick, ro }: { data: AllData; project: Unit; onPick: () => void; ro: boolean }) {
+  const [hidden, setHidden] = useState(() => loadPref<boolean>(`onb:${project.id}`, false))
+  if (ro || hidden) return null
+  const ids = data.descendants(project.id)
+  const hasKids = data.kids(project.id).length > 0
+  const hasSheet = [...data.sheetsById.values()].some((s) => ids.has(s.unit_id))
+  const hasPin = data.pins.some((p) => ids.has(data.pinUnit(p) ?? ''))
+  if (hasKids && hasSheet && hasPin) return null
+  // Plan yüklenecek bölüm: ilk yaprak bölüm
+  let leaf = data.kids(project.id)[0]
+  for (let g = 0; leaf && data.kids(leaf.id).length && g < 20; g++) leaf = data.kids(leaf.id)[0]
+  const steps = [
+    { done: hasKids, title: 'Yapı ağacını kur', sub: 'Blok, kat, daire… istediğin kadar iç içe', href: '#/y' },
+    { done: hasSheet, title: 'Plan yükle', sub: 'AutoCAD’den aldığın tek sayfalık PDF', href: leaf ? `#/u/${leaf.id}` : '#/y' },
+    { done: hasPin, title: 'İlk eksiği işaretle', sub: 'Plana dokun, fotoğraf çek, taşerona ata', onClick: onPick },
+  ]
+  const next = steps.findIndex((s) => !s.done)
+  return (
+    <section className="card onboarding" data-testid="onboarding">
+      <div className="today-head">
+        <b>Başlarken</b>
+        <button className="link-btn small" onClick={() => (savePref(`onb:${project.id}`, true), setHidden(true))}>
+          Gizle
+        </button>
+      </div>
+      <ol className="steps">
+        {steps.map((s, i) => {
+          const body = (
+            <>
+              <span className={`step-no${s.done ? ' done' : ''}`}>{s.done ? <Icon name="check" size={16} /> : i + 1}</span>
+              <span className="grow">
+                <b>{s.title}</b>
+                <small className="muted">{s.sub}</small>
+              </span>
+              {i === next && <Icon name="chevron" size={18} />}
+            </>
+          )
+          return (
+            <li key={i} className={`${s.done ? 'done' : ''}${i === next ? ' next' : ''}`}>
+              {s.onClick ? (
+                <button className="step" onClick={s.onClick} disabled={s.done || (i > 0 && !steps[i - 1].done && !hasSheet)}>
+                  {body}
+                </button>
+              ) : (
+                <a className="step" href={s.href}>
+                  {body}
+                </a>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+    </section>
+  )
+}
+
 function Welcome({ onCreated }: { onCreated: (id: string) => void }) {
   const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const sync = useSync()
   const create = async () => {
     if (!name.trim()) return
     const u = await createUnit(null, 'Proje', name)
     onCreated(u.id)
   }
   return (
-    <div className="page">
+    <div className="page tabbed">
       <header className="topbar">
         <div className="top-title">
           <strong>ŞantiyePin</strong>
           <small>Eksik takip ve kalite kontrol</small>
         </div>
-        <SyncBadge />
+        <CloudButton />
       </header>
       <main>
+        <GuestBanner />
         <section className="card welcome">
           <h2>Hoş geldin</h2>
-          <p className="muted">İlk projeni oluştur. Sonra içine bloklarını, katlarını, dairelerini istediğin kadar katmanla eklersin.</p>
+          <p className="muted">İlk projeni oluştur. Sonra yapı ağacına bloklarını, katlarını, dairelerini istediğin kadar iç içe eklersin.</p>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -185,11 +337,28 @@ function Welcome({ onCreated }: { onCreated: (id: string) => void }) {
           <button className="btn primary" onClick={() => void create()} data-testid="project-create">
             Projeyi oluştur
           </button>
-          <p className="muted small-text">
-            Başkasının projesine bakacaksan <a href="#/paylasim">Paylaşım ve erişim</a> ekranından onun kullanıcı adına istek gönder.
-          </p>
+          <div className="or-line">
+            <span>ya da</span>
+          </div>
+          <button
+            className="btn"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true)
+              onCreated(await createSampleProject())
+            }}
+            data-testid="sample-create"
+          >
+            <Icon name="sparkle" size={18} /> {busy ? 'Hazırlanıyor…' : 'Örnek projeyle kurcala'}
+          </button>
+          {sync.session && (
+            <p className="muted small-text">
+              Başkasının projesine bakacaksan <a href="#/paylasim">Paylaşım ve erişim</a> ekranından onun kullanıcı adına istek gönder.
+            </p>
+          )}
         </section>
       </main>
+      <BottomNav active="ozet" />
     </div>
   )
 }
@@ -294,7 +463,7 @@ function ProjectSwitcher({
               className="btn danger"
               onClick={async () => {
                 const i = await unitDeleteImpact(current.id)
-                if (confirm(`“${current.name}” projesi ve içindeki ${i.units} katman, ${i.sheets} pafta, ${i.pins} pim silinsin mi?`)) {
+                if (confirm(`“${current.name}” projesi ve içindeki ${i.units} bölüm, ${i.sheets} pafta, ${i.pins} eksik silinsin mi?`)) {
                   await deleteUnit(current.id)
                   onClose()
                 }
@@ -306,38 +475,5 @@ function ProjectSwitcher({
         )}
       </div>
     </div>
-  )
-}
-
-function Footer() {
-  const [info, setInfo] = useState('')
-  useEffect(() => {
-    void (async () => {
-      try {
-        const e = await navigator.storage?.estimate?.()
-        if (e?.usage !== undefined) setInfo(`Cihazda ${fmtSize(e.usage)} kullanılıyor`)
-        if (navigator.storage?.persist && !(await navigator.storage.persisted())) await navigator.storage.persist()
-      } catch {
-        /* yok say */
-      }
-    })()
-  }, [])
-  return (
-    <footer className="page-foot">
-      <small className="muted">{info}</small>
-      <button
-        className="btn small"
-        onClick={async () => {
-          const b = await exportBackup()
-          const a = document.createElement('a')
-          a.href = URL.createObjectURL(b)
-          a.download = `santiyepin-yedek-${new Date().toISOString().slice(0, 10)}.json`
-          a.click()
-          setTimeout(() => URL.revokeObjectURL(a.href), 5000)
-        }}
-      >
-        Yedek indir
-      </button>
-    </footer>
   )
 }

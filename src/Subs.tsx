@@ -109,7 +109,8 @@ export function SubsScreen() {
                       </a>
                     )}
                   </div>
-                  {projectId && project && !isShared && (
+                  {projectId && project && !isShared && !me && <p className="muted small-text">Taşerona link göndermek için hesap gerekli (Daha fazla › Hesap oluştur).</p>}
+                  {projectId && project && !isShared && me && (
                     <SubLink
                       link={links?.find((l) => l.sub_id === s.id && l.project_id === projectId) ?? null}
                       loading={links === null}

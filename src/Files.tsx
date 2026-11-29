@@ -18,6 +18,7 @@ import {
   type DocFolder,
 } from './db'
 import { loadPref, savePref } from './data'
+import { Icon } from './Icon'
 import { openPdfBlob } from './pdf'
 import { shareOrDownload } from './Report'
 import { cloudUsage, fetchDocFile, useCanEdit, useSync } from './sync'
@@ -271,7 +272,7 @@ export function FilesScreen({ projectId, folderId }: { projectId: string; folder
       </header>
       <main>
         <label className="search-box">
-          <span aria-hidden="true">⌕</span>
+          <Icon name="search" size={18} />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Dosya, klasör ya da notlarda ara" aria-label="Dosyalarda ara" data-testid="files-search" />
           {q && (
             <button className="icon-btn" onClick={() => setQ('')} aria-label="Aramayı temizle">

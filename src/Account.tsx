@@ -1,7 +1,12 @@
 import { useState } from 'react'
 import { signOut, syncNow, useSync } from './sync'
+import { CloudButton, toSignup } from './Shell'
 
 export function SyncBadge() {
+  return <CloudButton />
+}
+
+export function OldSyncBadge() {
   const s = useSync()
   const [open, setOpen] = useState(false)
   let label = 'Bulutta'
@@ -22,8 +27,25 @@ export function SyncBadge() {
   )
 }
 
-function AccountSheet({ onClose }: { onClose: () => void }) {
+export function AccountSheet({ onClose }: { onClose: () => void }) {
   const s = useSync()
+  if (!s.session)
+    return (
+      <div className="sheet-back" onClick={onClose}>
+        <div className="bottom-sheet" onClick={(e) => e.stopPropagation()} data-testid="account-sheet">
+          <div className="sheet-head">
+            <strong>Misafir modu</strong>
+            <button className="icon-btn" onClick={onClose} aria-label="Kapat">
+              ✕
+            </button>
+          </div>
+          <p className="small-text">Girdiğin her şey yalnızca bu cihazda duruyor. Hesap açarsan hepsi olduğu gibi buluta taşınır; başka cihazdan açabilir, projeni paylaşabilir, taşerona link gönderebilirsin.</p>
+          <button className="btn primary wide" onClick={() => (onClose(), toSignup())} data-testid="acct-signup">
+            Hesap oluştur ya da giriş yap
+          </button>
+        </div>
+      </div>
+    )
   return (
     <div className="sheet-back" onClick={onClose}>
       <div className="bottom-sheet" onClick={(e) => e.stopPropagation()} data-testid="account-sheet">

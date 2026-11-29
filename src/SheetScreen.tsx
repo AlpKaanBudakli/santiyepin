@@ -1,8 +1,9 @@
 import type React from 'react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { MARK_COLORS, addMarkLayer, addMarkup, addPin, alive, db, deleteMarkLayer, patch, softDelete, type MarkKind, type MarkLayer, type Markup } from './db'
 import { DrawBar } from './DrawBar'
+import { pushRecentSheet } from './Shell'
 import { useColors, useStamps } from './settings'
 import { buildPlanPdf, shareOrDownload } from './Report'
 import { Viewer, type DrawTool, type PdfLayer, type ViewerHandle } from './Viewer'
@@ -25,8 +26,11 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
   const pins = useLiveQuery(() => db.pins.where('sheet_id').equals(sheetId).filter(alive).toArray(), [sheetId]) ?? []
   const layers = useLiveQuery(() => db.mlayers.where('sheet_id').equals(sheetId).filter(alive).sortBy('sort_order'), [sheetId]) ?? []
   const markups = useLiveQuery(() => db.markups.where('sheet_id').equals(sheetId).filter(alive).toArray(), [sheetId]) ?? []
-  const [addMode, setAddMode] = useState(false)
+  const addFirst = pinId === 'ekle'
+  if (addFirst) pinId = null
+  const [addMode, setAddMode] = useState(addFirst)
   const [selId, setSelId] = useState<string | null>(pinId ?? null)
+  useEffect(() => pushRecentSheet(sheetId), [sheetId])
   const [list, setList] = useState(false)
   const [panel, setPanel] = useState(false)
   const [filter, setFilterState] = useState<PinFilter>(() => loadPref<PinFilter>('planFilter', { status: 'hepsi', sub: null }))

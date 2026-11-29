@@ -202,7 +202,7 @@ function Checks({ unit }: { unit: Unit }) {
       </div>
       {list.length === 0 && (
         <div className="empty-tests">
-          <p className="muted">Bu katmanda test listesi yok.</p>
+          <p className="muted">Bu bölümde test listesi yok.</p>
           <button className="btn dashed edit-only" onClick={() => void addDefaultChecks(unit.id)} data-testid="apply-template">
             Şablon uygula ({template?.length ?? 5} madde)
           </button>
@@ -399,7 +399,11 @@ export function UnitScreen({ unitId }: { unitId: string }) {
   const sync = useSync()
   const [tblGroup, setTblGroup] = useState<'genel' | 'test' | 'kayit' | undefined>(undefined)
   const agg = useMemo(() => (data ? makeAggregator(data) : null), [data])
-  const [tab, setTabState] = useState<Tab>(() => loadPref<Tab>('tab', 'plan'))
+  const [tab, setTabState] = useState<Tab>(() => {
+    const t = loadPref<Tab>('tab', 'plan')
+    return t === 'alt' ? 'plan' : t
+  })
+  const [kidsEdit, setKidsEdit] = useState(false)
   const setTab = (t: Tab) => {
     setTabState(t)
     savePref('tab', t)
@@ -410,7 +414,7 @@ export function UnitScreen({ unitId }: { unitId: string }) {
   if (!unit || unit.deleted_at)
     return (
       <div className="center-msg">
-        Bu katman bulunamadı. <a href="#/">Ana ekran</a>
+        Bu bölüm bulunamadı. <a href="#/">Ana ekran</a>
       </div>
     )
   const t = data.tally(unit.id)
@@ -423,7 +427,6 @@ export function UnitScreen({ unitId }: { unitId: string }) {
     ['eksik', `Eksikler${t.red + t.yellow ? ` (${t.red + t.yellow})` : ''}`],
     ['test', 'Testler'],
     ['kayit', 'Kayıtlar'],
-    ['alt', `Alt katmanlar${kids.length ? ` (${kids.length})` : ''}`],
     ['tablo', 'Tablo'],
   ]
   return (
@@ -466,7 +469,23 @@ export function UnitScreen({ unitId }: { unitId: string }) {
             </div>
           )
         })()}
-        {kids.length > 0 && <p className="muted small-text stats-note">Sayılar bu katman ve altındaki {data.descendants(unit.id).size - 1} katmanın toplamıdır.</p>}
+        {kids.length > 0 && <p className="muted small-text stats-note">Sayılar bu bölüm ve altındaki {data.descendants(unit.id).size - 1} bölümün toplamıdır.</p>}
+        <div className="kids-bar" data-testid="kids-bar">
+          {kids.map((k) => {
+            const kt = data.tally(k.id)
+            return (
+              <a key={k.id} className="kid-chip" href={`#/u/${k.id}`}>
+                {k.name}
+                {kt.red > 0 && <span className="cnt red">{kt.red}</span>}
+                {kt.yellow > 0 && <span className="cnt yellow">{kt.yellow}</span>}
+              </a>
+            )
+          })}
+          <button className={`kid-chip add edit-only${kidsEdit ? ' on' : ''}`} onClick={() => setKidsEdit((v) => !v)} data-testid="kids-edit">
+            {kidsEdit ? 'Kapat' : kids.length ? '＋ / düzenle' : '＋ Alt bölüm ekle'}
+          </button>
+        </div>
+        {kidsEdit && <Tree data={data} rootId={unit.id} rootLabel={`${unit.name} içine bölüm ekle`} />}
         <nav className="tabs" role="tablist">
           {TABS.map(([k, l]) => (
             <button key={k} role="tab" aria-selected={tab === k} className={`tab${tab === k ? ' on' : ''}`} onClick={() => (setTblGroup(undefined), setTab(k))} data-testid={`tab-${k}`}>
@@ -479,7 +498,6 @@ export function UnitScreen({ unitId }: { unitId: string }) {
         {tab === 'test' && <Checks unit={unit} />}
         {tab === 'kayit' && <Logs unit={unit} />}
         {tab === 'tablo' && <TablePanel key={tblGroup ?? 'x'} data={data} rootId={unit.id} initialGroup={tblGroup} />}
-        {tab === 'alt' && <Tree data={data} rootId={unit.id} rootLabel={`${unit.name} içine katman ekle`} />}
       </main>
     </div>
   )

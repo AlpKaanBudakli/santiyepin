@@ -76,6 +76,8 @@ export interface SyncState {
   me: string | null
   /** Şifre sıfırlama bağlantısıyla gelindi */
   recovery: boolean
+  /** Hesapsız (misafir) kullanım: veriler yalnızca bu cihazda */
+  guest: boolean
 }
 
 const readLS = <T,>(k: string, f: T): T => {
@@ -106,6 +108,7 @@ let state: SyncState = {
   incoming: 0,
   me: readLS('sp:me', null),
   recovery: false,
+  guest: readLS('sp:guest', false),
 }
 const subs = new Set<(s: SyncState) => void>()
 function set(p: Partial<SyncState>) {
@@ -123,6 +126,12 @@ export function useSync(): SyncState {
 }
 export const getSyncState = () => state
 export const clearRecovery = () => set({ recovery: false })
+
+/** Hesapsız dene: giriş ekranını atla, her şey cihazda tutulur. */
+export function setGuest(v: boolean) {
+  writeLS('sp:guest', v)
+  set({ guest: v })
+}
 
 /** Bu sahibin verisini düzenleyebilir miyim? ('local' = henüz gönderilmemiş, benim) */
 export function canEditOwner(owner: string | null | undefined, s: SyncState = state) {
@@ -575,6 +584,9 @@ export function startSync() {
   supabase.auth.onAuthStateChange((ev, session) => {
     const prevUid = state.session?.user.id
     set({ session, ...(ev === 'PASSWORD_RECOVERY' ? { recovery: true } : {}) })
+    // Hesaba geçti: misafir verisi ilk senkronda hesaba yüklenir
+    if (session && state.guest) setGuest(false)
+    if (session) writeLS('sp:wasGuest', false)
     if (session && /access_token|error_description/.test(location.hash)) history.replaceState(null, '', location.pathname + (ev === 'PASSWORD_RECOVERY' ? '#/sifre' : '#/'))
     if (session && session.user.id !== prevUid) {
       purgedThisSession = false
@@ -605,6 +617,7 @@ export async function signOut(force = false): Promise<string | null> {
       /* yok say */
     }
   }
-  set({ session: null, phase: 'kapali', pending: 0, access: {}, owners: {}, me: null, incoming: 0 })
+  writeLS('sp:guest', false)
+  set({ session: null, phase: 'kapali', pending: 0, access: {}, owners: {}, me: null, incoming: 0, guest: false })
   return null
 }

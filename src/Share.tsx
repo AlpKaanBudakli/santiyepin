@@ -1,3 +1,4 @@
+import { toSignup } from './Shell'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase, syncSoon, useSync, type Role } from './sync'
 import { SyncBadge } from './Account'
@@ -98,10 +99,33 @@ export function ShareScreen() {
   const approved = toMe.filter((g) => g.status === 'onaylandi')
   const name = (id: string) => (names[id] ? `@${names[id]}` : 'kullanıcı')
 
+  if (!uid)
+    return (
+      <div className="page">
+        <header className="topbar">
+          <a className="icon-btn" href="#/m" aria-label="Geri">
+            ←
+          </a>
+          <div className="top-title">
+            <strong>Paylaşım ve erişim</strong>
+          </div>
+        </header>
+        <main>
+          <section className="card guest-card">
+            <b>Paylaşım için hesap gerekli</b>
+            <p className="small-text muted">Başkasının projesine erişmek ya da kendi projeni paylaşmak için ücretsiz hesap aç. Misafir olarak girdiğin veriler hesabına taşınır.</p>
+            <button className="btn primary" onClick={() => toSignup()}>
+              Hesap oluştur ya da giriş yap
+            </button>
+          </section>
+        </main>
+      </div>
+    )
+
   return (
     <div className="page">
       <header className="topbar">
-        <a className="icon-btn" href="#/" aria-label="Geri">
+        <a className="icon-btn" href="#/m" aria-label="Geri">
           ←
         </a>
         <div className="top-title">

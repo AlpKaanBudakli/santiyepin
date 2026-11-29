@@ -261,7 +261,7 @@ export function TablePanel({ data, rootId, initialGroup }: { data: AllData; root
       for (const [name, g] of sheets) {
         const cs = buildCols(g, rootAgg)
         const pctKeys = new Set([...rootAgg.logs.entries()].filter(([, v]) => v.pct).map(([k]) => 'l:' + k))
-        const header = ['Katman', 'Yol', 'Düzey', ...cs.map((c) => (c.key === 'p' || pctKeys.has(c.key) ? c.label + ' (%)' : c.label))]
+        const header = ['Bölüm', 'Yol', 'Düzey', ...cs.map((c) => (c.key === 'p' || pctKeys.has(c.key) ? c.label + ' (%)' : c.label))]
         const line = (id: string, depth: number) => {
           const a = agg(id)
           return [
@@ -315,7 +315,7 @@ export function TablePanel({ data, rootId, initialGroup }: { data: AllData; root
           Bir alt düzey
         </button>
         <button className={`chip${level === 'tum' ? ' on' : ''}`} onClick={() => setLevel('tum')}>
-          Tüm katmanlar
+          Tüm bölümler
         </button>
       </div>
       <div className="tbl-tools">
@@ -327,8 +327,8 @@ export function TablePanel({ data, rootId, initialGroup }: { data: AllData; root
       {cols.length === 0 ? (
         <p className="muted card">
           {group === 'test'
-            ? 'Bu katmanda ve altında henüz test maddesi yok. Bir katmanın Testler sekmesinden şablon uygulayabilirsin.'
-            : 'Bu katmanda ve altında henüz kayıt yok. Kayıtlar sekmesinden ekleyebilirsin.'}
+            ? 'Bu bölümde ve altında henüz test maddesi yok. Bir bölümün Testler sekmesinden şablon uygulayabilirsin.'
+            : 'Bu bölümde ve altında henüz kayıt yok. Kayıtlar sekmesinden ekleyebilirsin.'}
         </p>
       ) : (
         <div className="tbl-wrap">
@@ -336,7 +336,7 @@ export function TablePanel({ data, rootId, initialGroup }: { data: AllData; root
             <thead>
               <tr>
                 <th className="sticky" onClick={() => clickSort('name')} aria-sort={sort?.key === 'name' ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
-                  Katman {sort?.key === 'name' ? (sort.dir === 1 ? '▲' : '▼') : ''}
+                  Bölüm {sort?.key === 'name' ? (sort.dir === 1 ? '▲' : '▼') : ''}
                 </th>
                 {cols.map((c) => (
                   <th key={c.key} onClick={() => clickSort(c.key)} title={c.label} aria-sort={sort?.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
@@ -384,9 +384,9 @@ export function TablePanel({ data, rootId, initialGroup }: { data: AllData; root
         </div>
       )}
       {shown.length === 0 && rows.length > 0 && <p className="muted">Aramayla eşleşen satır yok.</p>}
-      {rows.length === 0 && <p className="muted">Bu katmanın alt katmanı yok; toplam satırı yalnızca bu katmanı gösterir.</p>}
+      {rows.length === 0 && <p className="muted">Bu bölümün alt bölümü yok; toplam satırı yalnızca bu bölümü gösterir.</p>}
       <p className="muted small-text">
-        Her satır o katmanın kendisi ve altındaki bütün katmanların toplamıdır. İlerleme, yüzde kayıtlarının ortalamasıdır. Başlığa dokunarak sırala, satıra dokunarak o katmana gir.
+        Her satır o bölümün kendisi ve altındaki bütün bölümlerin toplamıdır. İlerleme, yüzde kayıtlarının ortalamasıdır. Başlığa dokunarak sırala, satıra dokunarak o bölüme gir.
       </p>
     </div>
   )

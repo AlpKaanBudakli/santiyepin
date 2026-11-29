@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { clearRecovery, setRemember, supabase } from './sync'
+import { clearRecovery, setGuest, setRemember, supabase } from './sync'
+import { loadPref, savePref } from './data'
+import { createSampleProject } from './sample'
 
 const trMsg = (m: string) =>
   /Invalid login/i.test(m)
@@ -29,7 +31,13 @@ function Logo() {
 }
 
 export function Login() {
-  const [mode, setMode] = useState<'giris' | 'kayit' | 'unuttum'>('giris')
+  const wasGuest = loadPref<boolean>('wasGuest', false)
+  const [mode, setMode] = useState<'giris' | 'kayit' | 'unuttum'>(() => {
+    const m = loadPref<'giris' | 'kayit' | null>('loginMode', null)
+    savePref('loginMode', null)
+    return m ?? 'giris'
+  })
+  const [sampleBusy, setSampleBusy] = useState(false)
   const [email, setEmail] = useState('')
   const [pass, setPass] = useState('')
   const [show, setShow] = useState(false)
@@ -166,6 +174,37 @@ export function Login() {
           )}
         </form>
         {!navigator.onLine && <p className="muted small-text">Şu an çevrimdışısın. İlk giriş için internet gerekir; sonra uygulama internetsiz de açılır.</p>}
+        {wasGuest ? (
+          <div className="login-guest">
+            <p className="small-text muted">Misafir olarak girdiğin veriler bu cihazda duruyor. Hesap açınca ya da giriş yapınca hepsi hesabına taşınır.</p>
+            <button className="link-btn" onClick={() => setGuest(true)} data-testid="guest-back">
+              ← Misafir olarak devam et
+            </button>
+          </div>
+        ) : (
+          <div className="login-guest">
+            <div className="or-line">
+              <span>ya da</span>
+            </div>
+            <button className="btn wide" onClick={() => setGuest(true)} data-testid="guest-start">
+              Hesapsız dene
+            </button>
+            <button
+              className="link-btn"
+              disabled={sampleBusy}
+              onClick={async () => {
+                setSampleBusy(true)
+                const id = await createSampleProject()
+                savePref('project', id)
+                setGuest(true)
+              }}
+              data-testid="guest-sample"
+            >
+              {sampleBusy ? 'Örnek proje hazırlanıyor…' : 'Örnek projeyle dene →'}
+            </button>
+            <p className="small-text muted">Hesapsız denerken veriler yalnızca bu cihazda tutulur. Sonra hesap açarsan hiçbiri kaybolmaz.</p>
+          </div>
+        )}
       </div>
     </div>
   )
