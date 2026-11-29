@@ -5,6 +5,7 @@ import { canEditOwner, canSeeOwner, useSync, type SyncState } from './sync'
 import { Icon, StatusGlyph } from './Icon'
 import { createSampleProject } from './sample'
 import { TasksCard } from './Tasks'
+import { WeatherLine } from './Weather'
 import { AddPinFab, BottomNav, CloudButton, chooseProject, GuestBanner, GuestNudge, KIND_ICON, KIND_LABEL, PlanPicker, PlanThumb, openCount, projectSheets, useGlobalSearch, type SearchHit } from './Shell'
 
 export function Home() {
@@ -77,7 +78,7 @@ export function Home() {
           <div className="home-grid">
             <div className="home-main">
             <div className="ga-today">
-              <TodayCard data={data} projectId={project.id} />
+              <TodayCard data={data} projectId={project.id} ro={ro} />
             </div>
             {sheets.length > 0 && (
               <div className="ga-plans">
@@ -226,7 +227,7 @@ function SearchResults({ hits, q }: { hits: SearchHit[]; q: string }) {
 }
 
 /** Sabah sorusu: ne gecikti, kim onay bekliyor, bu hafta ne oldu? */
-function TodayCard({ data, projectId }: { data: AllData; projectId: string }) {
+function TodayCard({ data, projectId, ro }: { data: AllData; projectId: string; ro: boolean }) {
   const ids = data.descendants(projectId)
   const pins = data.pins.filter((p) => ids.has(data.pinUnit(p) ?? ''))
   const t = data.tally(projectId)
@@ -249,6 +250,7 @@ function TodayCard({ data, projectId }: { data: AllData; projectId: string }) {
         <b>Bugün</b>
         <small className="muted">{today}</small>
       </div>
+      {data.byId.get(projectId) && <WeatherLine project={data.byId.get(projectId)!} canEdit={!ro} />}
       {alerts.length > 0 && (
         <div className="alerts">
           {alerts.map((a) => (

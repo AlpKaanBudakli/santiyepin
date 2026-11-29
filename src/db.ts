@@ -20,6 +20,10 @@ export interface Unit extends Base {
   unit_type: string
   name: string
   sort_order: number
+  /** Proje konumu (hava durumu için; yalnızca proje kökünde) */
+  lat?: number | null
+  lon?: number | null
+  place?: string | null
 }
 export interface Sheet extends Base {
   unit_id: string
