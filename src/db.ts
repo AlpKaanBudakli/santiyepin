@@ -134,6 +134,20 @@ export interface Doc extends Base {
   bookmarks: number[]
 }
 
+/** Yapılacak iş (projeye bağlı, isteğe bağlı bölüm ve taşeron) */
+export interface Task extends Base {
+  project_id: string
+  unit_id: string | null
+  sub_id: string | null
+  title: string
+  note: string | null
+  /** YYYY-AA-GG; boşsa tarihsiz */
+  due_date: string | null
+  done_at: string | null
+  important: boolean
+  sort_order: number
+}
+
 export interface OutboxRow {
   table: string
   row_id: string
@@ -154,6 +168,7 @@ class SantiyeDB extends Dexie {
   markups!: Table<Markup, string>
   dfolders!: Table<DocFolder, string>
   docs!: Table<Doc, string>
+  tasks!: Table<Task, string>
 
   constructor() {
     super('santiyepin')
@@ -170,6 +185,7 @@ class SantiyeDB extends Dexie {
     this.version(2).stores({ settings: 'key' })
     this.version(3).stores({ mlayers: 'id,sheet_id,deleted_at', markups: 'id,sheet_id,layer_id,deleted_at' })
     this.version(4).stores({ dfolders: 'id,project_id,parent_id,deleted_at', docs: 'id,project_id,folder_id,deleted_at' })
+    this.version(5).stores({ tasks: 'id,project_id,deleted_at' })
   }
 }
 
@@ -225,7 +241,7 @@ export async function renameUnitType(oldName: string, newName: string) {
 }
 export const MAX_PDF_BYTES = 30 * 1024 * 1024
 
-type Named = 'units' | 'sheets' | 'pins' | 'checks' | 'logs' | 'subs' | 'mlayers' | 'markups' | 'dfolders' | 'docs'
+type Named = 'units' | 'sheets' | 'pins' | 'checks' | 'logs' | 'subs' | 'mlayers' | 'markups' | 'dfolders' | 'docs' | 'tasks'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const tableOf = (n: Named): Table<any, string> => db[n] as Table<any, string>
 
@@ -586,6 +602,7 @@ export async function exportBackup(): Promise<Blob> {
     subs: await db.subs.toArray(),
     doc_folders: await db.dfolders.toArray(),
     docs: await db.docs.toArray(),
+    tasks: await db.tasks.toArray(),
   }
   return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
 }
@@ -722,4 +739,18 @@ export async function addDocNote(project_id: string, folder_id: string | null, n
 export async function deleteDoc(id: string) {
   await softDelete('docs', id)
   await db.files.delete(id)
+}
+
+/* ---------- Yapılacaklar ---------- */
+
+export async function addTask(project_id: string, title: string, due_date: string | null, extra: Partial<Pick<Task, 'unit_id' | 'sub_id' | 'note' | 'important'>> = {}): Promise<Task> {
+  const n = await db.tasks.where('project_id').equals(project_id).count()
+  const t: Task = { ...base(), project_id, unit_id: null, sub_id: null, note: null, important: false, ...extra, title: title.trim(), due_date, done_at: null, sort_order: n + 1 }
+  await db.tasks.add(t)
+  await mark('tasks', t.id)
+  return t
+}
+
+export async function toggleTask(t: Task, done: boolean) {
+  await patch<Task>('tasks', t.id, { done_at: done ? nowIso() : null })
 }

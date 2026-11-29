@@ -120,6 +120,12 @@ const P: Record<string, React.ReactNode> = {
       <circle cx="12" cy="13" r="3.5" />
     </>
   ),
+  todo: (
+    <>
+      <rect x="3.5" y="3.5" width="17" height="17" rx="3" />
+      <path d="M8 12l2.8 2.8L16.5 9" />
+    </>
+  ),
   moon: <path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z" />,
   sun: (
     <>

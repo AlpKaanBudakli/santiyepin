@@ -894,3 +894,47 @@ body { -webkit-font-smoothing: antialiased; }
 :root[data-theme="sun"] .topbar small, :root[data-theme="sun"] .side-nav small, :root[data-theme="sun"] .proj-text small { color: #e5e5e5; }
 @media (min-width: 1024px) { :root[data-theme="sun"] .app-main .topbar small { color: #1a1a1a; } }
 .zoom-tools button { color: var(--ink); }
+
+/* ---------- Yapılacaklar ---------- */
+.ga-tasks { order: 3; } .ga-plans { order: 4; } .ga-recent { order: 5; } .ga-tree { order: 6; }
+.quick-add { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 8px; box-shadow: var(--shadow); margin-bottom: 8px; }
+.quick-add.compact { box-shadow: none; padding: 4px; margin: 6px 0 0; border-style: dashed; background: transparent; }
+.qa-row { display: flex; align-items: center; gap: 6px; }
+.qa-row input { border: 0; background: transparent; padding: 10px 4px; outline: none; min-width: 0; flex: 1; }
+.qa-plus { color: var(--accent); display: inline-flex; padding-left: 6px; }
+.qa-star { border: 0; background: none; font-size: 1.35rem; color: var(--line); cursor: pointer; padding: 0 4px; }
+.qa-star.on { color: #f2a900; }
+.qa-when { margin-top: 6px; padding: 0 4px 2px; }
+.date-chip { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; }
+.date-chip input { border: 0; padding: 0; background: transparent; width: 122px; font-size: .85rem; color: inherit; }
+.date-inline { width: auto; padding: 6px 8px; font-size: .88rem; }
+.task-summary { margin: 4px 4px 0; }
+.task-list { list-style: none; margin: 0; padding: 2px 6px; }
+.task-list.flat { padding: 0; border: 0; box-shadow: none; background: none; }
+.task-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 2px; border-top: 1px solid var(--soft2); }
+.task-row:first-child { border-top: 0; }
+.task-check { flex: 0 0 auto; width: 26px; height: 26px; margin-top: 1px; border-radius: 8px; border: 2px solid #9aa3af; background: var(--surface); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; transition: background .12s, border-color .12s; }
+.task-check:hover:not(:disabled) { border-color: var(--green); }
+.task-row.late .task-check { border-color: var(--red); }
+.task-row.done .task-check { background: var(--green); border-color: var(--green); }
+.task-body { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 2px 0; font: inherit; color: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 1px; }
+.task-title { font-weight: 600; word-break: break-word; }
+.task-row.done .task-title { text-decoration: line-through; color: var(--muted); font-weight: 500; }
+.task-star { color: #f2a900; }
+.task-meta { color: var(--muted); font-size: .8rem; }
+.task-meta.late { color: var(--red); font-weight: 600; }
+.task-group .section-head { margin-top: 16px; }
+.g-gecikmis .section-label { color: var(--red); }
+.g-gecikmis .task-list { border-color: color-mix(in srgb, var(--red) 40%, var(--line)); }
+.section-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; border: 0; background: none; padding: 16px 4px 6px; font: inherit; color: var(--muted); cursor: pointer; }
+.section-toggle .section-label { margin: 0; }
+.tasks-card { display: flex; flex-direction: column; gap: 4px; }
+.task-late-note { display: flex; align-items: center; gap: 8px; background: var(--late-bg); color: var(--late-ink); border-radius: 10px; padding: 8px 10px; font-size: .88rem; font-weight: 600; margin: 4px 0; }
+.task-late-note .link-btn { color: var(--late-ink); text-decoration: underline; }
+.task-more { padding: 2px 4px; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--nav-h) + 20px + env(safe-area-inset-bottom)); z-index: 30; display: flex; align-items: center; gap: 10px; width: min(92vw, 460px); background: var(--ink); color: var(--on-ink); padding: 10px 12px 10px 14px; border-radius: 12px; box-shadow: 0 10px 28px #0005; }
+.toast .link-btn { color: color-mix(in srgb, var(--accent) 45%, var(--on-ink)); }
+.tasks-page main { padding-bottom: calc(var(--nav-h) + 90px); }
+@media (min-width: 1024px) { .toast { bottom: 28px; left: calc(50% + var(--side-w) / 2); } .tasks-page main { max-width: 860px; } }
+.section-head { gap: 10px; flex-wrap: wrap; }
+.task-group .section-head .link-btn { padding: 4px 0; }

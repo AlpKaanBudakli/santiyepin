@@ -4,6 +4,7 @@ import { loadPref, savePref, useAll, type AllData } from './data'
 import { canEditOwner, useSync, type SyncState } from './sync'
 import { Icon, StatusGlyph } from './Icon'
 import { createSampleProject } from './sample'
+import { TasksCard } from './Tasks'
 import { AddPinFab, BottomNav, CloudButton, chooseProject, GuestBanner, GuestNudge, KIND_ICON, KIND_LABEL, PlanPicker, PlanThumb, openCount, projectSheets, useGlobalSearch, type SearchHit } from './Shell'
 
 export function Home() {
@@ -105,6 +106,9 @@ export function Home() {
             )}
             </div>
             <div className="home-side">
+            <div className="ga-tasks">
+              <TasksCard data={data} projectId={project.id} ro={ro} />
+            </div>
             <div className="ga-onb">
               <Onboarding data={data} project={project} onPick={() => setPicker('add')} ro={ro} />
             </div>
@@ -191,7 +195,7 @@ const initials = (n: string) =>
 function SearchResults({ hits, q }: { hits: SearchHit[]; q: string }) {
   if (q.length < 2) return <p className="muted small-text">En az 2 harf yaz.</p>
   if (!hits.length) return <p className="muted small-text">“{q}” ile eşleşen bölüm, eksik, taşeron ya da dosya yok.</p>
-  const groups = (['bolum', 'eksik', 'taseron', 'dosya'] as const).map((k) => [k, hits.filter((h) => h.kind === k)] as const).filter(([, l]) => l.length)
+  const groups = (['bolum', 'is', 'eksik', 'taseron', 'dosya'] as const).map((k) => [k, hits.filter((h) => h.kind === k)] as const).filter(([, l]) => l.length)
   return (
     <div data-testid="search-results">
       {groups.map(([k, list]) => (

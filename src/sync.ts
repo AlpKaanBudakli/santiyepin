@@ -158,8 +158,9 @@ const REMOTE: Record<string, string> = {
   markups: 'markups',
   dfolders: 'doc_folders',
   docs: 'docs',
+  tasks: 'tasks',
 }
-const PUSH_ORDER = ['units', 'subs', 'sheets', 'pins', 'checks', 'logs', 'mlayers', 'markups', 'dfolders', 'docs']
+const PUSH_ORDER = ['units', 'subs', 'sheets', 'pins', 'checks', 'logs', 'mlayers', 'markups', 'dfolders', 'docs', 'tasks']
 const PULL: { remote: string; local: string }[] = [
   { remote: 'units', local: 'units' },
   { remote: 'subcontractors', local: 'subs' },
@@ -172,8 +173,9 @@ const PULL: { remote: string; local: string }[] = [
   { remote: 'markups', local: 'markups' },
   { remote: 'doc_folders', local: 'dfolders' },
   { remote: 'docs', local: 'docs' },
+  { remote: 'tasks', local: 'tasks' },
 ]
-const DATA_TABLES = ['units', 'subs', 'sheets', 'pins', 'checks', 'logs', 'mlayers', 'markups', 'dfolders', 'docs']
+const DATA_TABLES = ['units', 'subs', 'sheets', 'pins', 'checks', 'logs', 'mlayers', 'markups', 'dfolders', 'docs', 'tasks']
 
 /** Bulutta henüz kurulmamış tablolar: senkron bunları atlar, kayıtlar kuyrukta bekler. */
 const missingTables = new Set<string>()
@@ -198,7 +200,7 @@ async function ownerOf(table: string, row: AnyRow, uid: string, depth = 0): Prom
   if (table === 'units' && row.parent_id) parent = ['units', row.parent_id]
   else if ((table === 'sheets' || table === 'checks' || table === 'logs') && row.unit_id) parent = ['units', row.unit_id]
   else if ((table === 'pins' || table === 'mlayers' || table === 'markups') && row.sheet_id) parent = ['sheets', row.sheet_id]
-  else if ((table === 'dfolders' || table === 'docs') && row.project_id) parent = ['units', row.project_id]
+  else if ((table === 'dfolders' || table === 'docs' || table === 'tasks') && row.project_id) parent = ['units', row.project_id]
   if (!parent) return uid
   const pr = await localTable(parent[0]).get(parent[1])
   return pr ? ownerOf(parent[0], pr, uid, depth + 1) : uid
@@ -609,7 +611,7 @@ export async function signOut(force = false): Promise<string | null> {
   const n = await db.outbox.count()
   if (n > 0 && !force) return `${n} kayıt henüz buluta gönderilmedi. İnternete bağlanıp senkronun bitmesini bekle.`
   await supabase.auth.signOut().catch(() => undefined)
-  await Promise.all([db.units, db.sheets, db.pins, db.checks, db.logs, db.subs, db.files, db.settings, db.mlayers, db.markups, db.dfolders, db.docs, db.outbox].map((t) => t.clear()))
+  await Promise.all([db.units, db.sheets, db.pins, db.checks, db.logs, db.subs, db.files, db.settings, db.mlayers, db.markups, db.dfolders, db.docs, db.tasks, db.outbox].map((t) => t.clear()))
   for (const k of ['sp:access', 'sp:owners', 'sp:me', 'sp:project', 'sp:recent']) {
     try {
       localStorage.removeItem(k)

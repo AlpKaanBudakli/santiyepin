@@ -9,6 +9,7 @@ import { fetchSheetFile, setGuest, signOut, useSync, type SyncState } from './sy
 import { Tree } from './Tree'
 import { ThemeSheet } from './Theme'
 import { useTheme } from './theme'
+import { useTaskBadge, useTasks } from './Tasks'
 import { fmtSize, trCompare } from './util'
 
 /* ---------- Geçerli proje ---------- */
@@ -366,6 +367,7 @@ export function MoreScreen() {
   const [acct, setAcct] = useState(false)
   const [themeOpen, setThemeOpen] = useState(false)
   const [theme] = useTheme()
+  const taskBadge = useTaskBadge(pid)
   const [device, setDevice] = useState('')
   const checks = useLiveQuery(() => db.checks.filter(alive).count(), [])
   useEffect(() => {
@@ -410,6 +412,7 @@ export function MoreScreen() {
       <main>
         <section className="menu-group">
           <h4 className="section-label">PROJE</h4>
+          <Item href="#/is" icon="todo" title="Yapılacaklar" sub="Günlük işler; kalanlar unutulmaz" badge={taskBadge} testid="tasks-link" />
           <Item href="#/t" icon="users" title="Taşeronlar" sub="Ekle, eksiklerini gör, link gönder" testid="subs-link" />
           {pid && <Item href={`#/x/${pid}`} icon="table" title="Genel tablo" sub="İlerleme, test ve kayıtların Excel gibi dökümü" testid="table-link" />}
           {pid && <Item href={`#/e/${pid}/acik`} icon="report" title="Eksik raporu (PDF)" sub="Süz, fotoğraflı rapor al, paylaş" />}
@@ -479,7 +482,7 @@ export function MoreScreen() {
 /* ---------- Genel arama (bölüm, eksik, taşeron, dosya) ---------- */
 
 export interface SearchHit {
-  kind: 'bolum' | 'eksik' | 'taseron' | 'dosya'
+  kind: 'bolum' | 'is' | 'eksik' | 'taseron' | 'dosya'
   id: string
   title: string
   sub: string
@@ -489,6 +492,7 @@ export interface SearchHit {
 
 export function useGlobalSearch(data: AllData | undefined, projectId: string | null, q: string): SearchHit[] {
   const docs = useLiveQuery(() => (projectId ? db.docs.where('project_id').equals(projectId).filter(alive).toArray() : []), [projectId]) ?? []
+  const tasks = useTasks(projectId) ?? []
   const ql = q.trim().toLocaleLowerCase('tr')
   if (!data || !projectId || ql.length < 2) return []
   const has = (s: string | null | undefined) => !!s && s.toLocaleLowerCase('tr').includes(ql)
@@ -506,20 +510,21 @@ export function useGlobalSearch(data: AllData | undefined, projectId: string | n
     if (has(p.title) || has(p.note) || has(sub) || (/^\d+$/.test(num) && String(p.pin_no) === num))
       out.push({ kind: 'eksik', id: p.id, title: `#${p.pin_no} ${p.title || 'Başlıksız eksik'}`, sub: [data.path(uid).split(' › ').slice(1).join(' › '), data.byId.get(uid)?.name, sub].filter(Boolean).join(' › '), href: `#/s/${p.sheet_id}/${p.id}`, status: p.status })
   }
+  for (const t of tasks) if (has(t.title) || has(t.note)) out.push({ kind: 'is', id: t.id, title: (t.done_at ? '✓ ' : '') + t.title, sub: t.due_date ? new Date(t.due_date + 'T00:00').toLocaleDateString('tr', { day: 'numeric', month: 'short' }) : 'Tarihsiz', href: '#/is' })
   for (const s of data.subs.values()) if (has(s.name) || has(s.trade)) out.push({ kind: 'taseron', id: s.id, title: s.name, sub: s.trade ?? 'Taşeron', href: `#/e/${projectId}/hepsi/${s.id}` })
   for (const d of docs) if (has(d.name) || has(d.body)) out.push({ kind: 'dosya', id: d.id, title: d.name, sub: d.kind === 'link' ? 'Bağlantı' : d.kind === 'note' ? 'Not' : 'Dosya', href: d.kind === 'file' && /pdf/i.test(d.mime ?? d.name) ? `#/r/${d.id}` : `#/d/${projectId}${d.folder_id ? '/' + d.folder_id : ''}` })
-  const order = ['bolum', 'eksik', 'taseron', 'dosya']
+  const order = ['bolum', 'is', 'eksik', 'taseron', 'dosya']
   return out.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || trCompare(a.title, b.title)).slice(0, 80)
 }
 
-export const KIND_LABEL: Record<SearchHit['kind'], string> = { bolum: 'BÖLÜMLER', eksik: 'EKSİKLER', taseron: 'TAŞERONLAR', dosya: 'DOSYALAR' }
-export const KIND_ICON: Record<SearchHit['kind'], IconName> = { bolum: 'tree', eksik: 'pin', taseron: 'users', dosya: 'folder' }
+export const KIND_LABEL: Record<SearchHit['kind'], string> = { is: 'YAPILACAKLAR', bolum: 'BÖLÜMLER', eksik: 'EKSİKLER', taseron: 'TAŞERONLAR', dosya: 'DOSYALAR' }
+export const KIND_ICON: Record<SearchHit['kind'], IconName> = { is: 'todo', bolum: 'tree', eksik: 'pin', taseron: 'users', dosya: 'folder' }
 
 export type { SyncState }
 
 /* ---------- Masaüstü: sol kenar menü ---------- */
 
-export type SideKey = 'ozet' | 'yapi' | 'eksik' | 'dosya' | 'taseron' | 'tablo' | 'paylasim' | 'daha'
+export type SideKey = 'ozet' | 'is' | 'yapi' | 'eksik' | 'dosya' | 'taseron' | 'tablo' | 'paylasim' | 'daha'
 
 export function SideNav({ active }: { active: SideKey | null }) {
   const data = useAll()
@@ -533,8 +538,10 @@ export function SideNav({ active }: { active: SideKey | null }) {
   const project = pid && data ? data.byId.get(pid) : null
   const roots = data?.kids(null) ?? []
   const t = project && data ? data.tally(project.id) : null
+  const taskBadge = useTaskBadge(pid)
   const items: { k: SideKey; label: string; icon: IconName; href: string; badge?: number; need?: boolean }[] = [
     { k: 'ozet', label: 'Özet', icon: 'home', href: '#/' },
+    { k: 'is', label: 'Yapılacaklar', icon: 'todo', href: '#/is', badge: taskBadge, need: true },
     { k: 'yapi', label: 'Yapı ağacı', icon: 'tree', href: '#/y' },
     { k: 'eksik', label: 'Eksikler', icon: 'pin', href: pid ? `#/e/${pid}/acik` : '#/', badge: t ? t.red + t.yellow : 0, need: true },
     { k: 'dosya', label: 'Dosyalar', icon: 'folder', href: pid ? `#/d/${pid}` : '#/', need: true },

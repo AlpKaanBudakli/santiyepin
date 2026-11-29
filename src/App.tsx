@@ -11,6 +11,7 @@ import { useSync } from './sync'
 import { LinkScreen } from './LinkScreen'
 import { FilesScreen } from './Files'
 import { ReaderScreen } from './Reader'
+import { TasksScreen } from './Tasks'
 import { BottomNav, MoreScreen, SideNav, TreeScreen, type SideKey, type TabKey } from './Shell'
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { err: Error | null }> {
@@ -50,12 +51,14 @@ type Route =
   | { name: 'link'; token: string }
   | { name: 'files'; project: string; folder: string | null }
   | { name: 'tree' }
+  | { name: 'tasks' }
   | { name: 'more' }
   | { name: 'reader'; doc: string; page: number | null }
 
 function parse(hash: string): Route {
   if (/^#\/t\b/.test(hash)) return { name: 'subs' }
   if (/^#\/y\b/.test(hash)) return { name: 'tree' }
+  if (/^#\/is\b/.test(hash)) return { name: 'tasks' }
   if (/^#\/m\b/.test(hash)) return { name: 'more' }
   if (/^#\/paylasim\b/.test(hash)) return { name: 'share' }
   const lk = hash.match(/^#\/l\/([\w-]+)/)
@@ -85,12 +88,14 @@ export function App() {
   if (!sync.ready) return <div className="center-msg">ŞantiyePin açılıyor…</div>
   if (sync.recovery) return <NewPassword />
   if (!sync.session && !sync.guest) return <Login />
-  const navFor: Partial<Record<Route['name'], TabKey>> = { unit: 'yapi', list: 'eksik', files: 'dosya', subs: 'daha', table: 'daha', share: 'daha' }
+  const navFor: Partial<Record<Route['name'], TabKey>> = { tasks: 'ozet', unit: 'yapi', list: 'eksik', files: 'dosya', subs: 'daha', table: 'daha', share: 'daha' }
   const nav = navFor[route.name]
   const screen = (
     <ErrorBoundary key={location.hash}>
       {route.name === 'tree' ? (
         <TreeScreen />
+      ) : route.name === 'tasks' ? (
+        <TasksScreen />
       ) : route.name === 'more' ? (
         <MoreScreen />
       ) : route.name === 'files' ? (
@@ -124,7 +129,7 @@ export function App() {
   )
   // Plan ve PDF okuyucu tam ekran; diğer her şey masaüstünde kenar menüyle
   if (route.name === 'sheet' || route.name === 'reader') return body
-  const sideFor: Partial<Record<Route['name'], SideKey>> = { home: 'ozet', tree: 'yapi', unit: 'yapi', list: 'eksik', files: 'dosya', subs: 'taseron', table: 'tablo', share: 'paylasim', more: 'daha' }
+  const sideFor: Partial<Record<Route['name'], SideKey>> = { tasks: 'is', home: 'ozet', tree: 'yapi', unit: 'yapi', list: 'eksik', files: 'dosya', subs: 'taseron', table: 'tablo', share: 'paylasim', more: 'daha' }
   return (
     <div className="app-frame">
       <SideNav active={sideFor[route.name] ?? null} />
