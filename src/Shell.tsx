@@ -413,6 +413,7 @@ export function MoreScreen() {
         <section className="menu-group">
           <h4 className="section-label">PROJE</h4>
           <Item href="#/is" icon="todo" title="Yapılacaklar" sub="Günlük işler; kalanlar unutulmaz" badge={taskBadge} testid="tasks-link" />
+          <Item href="#/hesap" icon="calc" title="Hesap makinesi" sub="Son işlemler bu cihazda kalır" testid="calc-link" />
           <Item href="#/t" icon="users" title="Taşeronlar" sub="Ekle, eksiklerini gör, link gönder" testid="subs-link" />
           {pid && <Item href={`#/x/${pid}`} icon="table" title="Genel tablo" sub="İlerleme, test ve kayıtların Excel gibi dökümü" testid="table-link" />}
           {pid && <Item href={`#/e/${pid}/acik`} icon="report" title="Eksik raporu (PDF)" sub="Süz, fotoğraflı rapor al, paylaş" />}
@@ -524,7 +525,7 @@ export type { SyncState }
 
 /* ---------- Masaüstü: sol kenar menü ---------- */
 
-export type SideKey = 'ozet' | 'is' | 'yapi' | 'eksik' | 'dosya' | 'taseron' | 'tablo' | 'paylasim' | 'daha'
+export type SideKey = 'ozet' | 'is' | 'hesap' | 'yapi' | 'eksik' | 'dosya' | 'taseron' | 'tablo' | 'paylasim' | 'daha'
 
 export function SideNav({ active }: { active: SideKey | null }) {
   const data = useAll()
@@ -547,6 +548,7 @@ export function SideNav({ active }: { active: SideKey | null }) {
     { k: 'dosya', label: 'Dosyalar', icon: 'folder', href: pid ? `#/d/${pid}` : '#/', need: true },
     { k: 'taseron', label: 'Taşeronlar', icon: 'users', href: '#/t' },
     { k: 'tablo', label: 'Genel tablo', icon: 'table', href: pid ? `#/x/${pid}` : '#/', need: true },
+    { k: 'hesap', label: 'Hesap makinesi', icon: 'calc', href: '#/hesap' },
     { k: 'paylasim', label: 'Paylaşım ve erişim', icon: 'share', href: '#/paylasim', badge: s.incoming },
   ]
   return (

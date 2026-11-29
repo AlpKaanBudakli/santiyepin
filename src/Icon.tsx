@@ -126,6 +126,12 @@ const P: Record<string, React.ReactNode> = {
       <path d="M8 12l2.8 2.8L16.5 9" />
     </>
   ),
+  calc: (
+    <>
+      <rect x="5" y="2.5" width="14" height="19" rx="2.5" />
+      <path d="M8.5 6.5h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h.01M15.5 18h.01" />
+    </>
+  ),
   moon: <path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z" />,
   sun: (
     <>
