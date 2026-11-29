@@ -56,14 +56,47 @@ export interface Place {
   lat: number
   lon: number
 }
-/** İlçe / şehir / adres araması */
+/** İlçe / şehir araması: önce Türkiye, ilçe merkezleri ve büyük yerleşimler öne; "Kartal, İstanbul" gibi il de yazılabilir */
 export async function searchPlace(q: string): Promise<Place[]> {
-  const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${new URLSearchParams({ name: q.trim(), count: '8', language: 'tr', format: 'json' })}`)
-  if (!r.ok) throw new Error('Arama yapılamadı')
+  const [namePart, ...rest] = q.split(',').map((x) => x.trim()).filter(Boolean)
+  let name = namePart ?? ''
+  let region = rest.join(' ')
+  const words = name.split(/\s+/)
+  if (!region && words.length > 1) {
+    // "Kartal İstanbul" → ad: Kartal, il: İstanbul (il sonuçta eşleşmezse yok sayılır)
+    region = words[words.length - 1]
+    name = words.slice(0, -1).join(' ')
+  }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const j: any = await r.json()
+  const get = async (n: string, cc?: string): Promise<any[]> => {
+    const prm = new URLSearchParams({ name: n, count: '20', language: 'tr', format: 'json' })
+    if (cc) prm.set('countryCode', cc)
+    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${prm}`)
+    if (!r.ok) throw new Error('Arama yapılamadı')
+    return (await r.json()).results ?? []
+  }
+  let list = await get(name, 'TR')
+  if (!list.length && region) {
+    list = await get(`${name} ${region}`, 'TR')
+    region = ''
+  }
+  if (!list.length) list = await get(q.trim())
+  const lower = (x: string | undefined) => (x ?? '').toLocaleLowerCase('tr')
+  if (region) {
+    const f = list.filter((x) => lower(x.admin1).startsWith(lower(region)) || lower(x.admin2).startsWith(lower(region)))
+    if (f.length) list = f
+  }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (j.results ?? []).map((x: any) => ({ name: x.name, admin: [x.admin2, x.admin1, x.country].filter(Boolean).filter((v: string, i: number, a: string[]) => a.indexOf(v) === i && v !== x.name).join(', '), lat: x.latitude, lon: x.longitude }))
+  const score = (x: any) =>
+    (lower(x.admin2) === lower(x.name) ? 4 : 0) + (/^PPL(A\d?|C)$/.test(x.feature_code ?? '') ? 3 : 0) + Math.log10((x.population ?? 0) + 1) / 2 + (x.country_code === 'TR' ? 1 : 0)
+  list.sort((a, b) => score(b) - score(a))
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return list.slice(0, 8).map((x: any) => ({
+    name: x.name,
+    admin: [x.admin2 && lower(x.admin2) !== lower(x.name) ? x.admin2 : null, x.admin1, x.country_code === 'TR' ? null : x.country].filter(Boolean).join(', '),
+    lat: x.latitude,
+    lon: x.longitude,
+  }))
 }
 
 const key = (lat: number, lon: number) => `wx:${lat.toFixed(2)},${lon.toFixed(2)}`
