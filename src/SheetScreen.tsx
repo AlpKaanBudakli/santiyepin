@@ -180,7 +180,7 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
           onMarkDone={async (m) => {
             if (!active) return
             const stamp = m.kind === 'stamp' ? stamps.find((x) => x.text === m.text) : null
-            const row = await addMarkup({ sheet_id: sheet.id, layer_id: active.id, kind: m.kind as MarkKind, pts: m.pts, color: stamp?.color ?? tool.color, width: tool.width, text: m.text ?? null, size: m.size ?? null })
+            const row = await addMarkup({ sheet_id: sheet.id, layer_id: active.id, kind: m.kind as MarkKind, pts: m.pts, color: stamp?.color ?? tool.color, width: tool.width, dash: m.kind === 'text' || m.kind === 'stamp' || !tool.dash || tool.dash === 'solid' ? null : tool.dash, text: m.text ?? null, size: m.size ?? null })
             pushUndo({ t: 'create', id: row.id })
           }}
           onErase={(id) => {

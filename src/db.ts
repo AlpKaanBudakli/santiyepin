@@ -106,6 +106,8 @@ export interface Markup extends Base {
   text: string | null
   /** metin boyu, pafta genişliğine oran */
   size: number | null
+  /** çizgi tipi: düz / kesikli / noktalı */
+  dash?: 'solid' | 'dash' | 'dot' | null
 }
 
 /** Proje dosyaları: klasör (iç içe olabilir) */

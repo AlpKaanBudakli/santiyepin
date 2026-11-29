@@ -8,6 +8,13 @@ export const STAMPS: { text: string; color: string }[] = [
   { text: '? SOR', color: '#1d4ed8' },
 ]
 
+/** Çizgi tipi için desen (çizgi kalınlığına göre) */
+export function dashArray(d: string | null | undefined, w: number): number[] | null {
+  if (d === 'dash') return [w * 3.2, w * 2.2]
+  if (d === 'dot') return [0.01, w * 2.1]
+  return null
+}
+
 export interface ShapeData {
   kind: MarkKind
   pts: number[]
@@ -15,6 +22,7 @@ export interface ShapeData {
   width: number
   text?: string | null
   size?: number | null
+  dash?: string | null
 }
 
 /** Revizyon bulutu: dikdörtgen kenarları boyunca dışa taşan yaylar (SVG path, sayfa birimlerinde) */
@@ -85,6 +93,8 @@ export function drawOnCanvas(c: CanvasRenderingContext2D, m: ShapeData, w: numbe
   c.lineWidth = Math.max(1, m.width * lw)
   c.lineCap = 'round'
   c.lineJoin = 'round'
+  const da = dashArray(m.dash, c.lineWidth)
+  if (da && m.kind !== 'text' && m.kind !== 'stamp') c.setLineDash(da)
   const fs = (m.size ?? 0.01) * w
   switch (m.kind) {
     case 'pen':
@@ -109,6 +119,7 @@ export function drawOnCanvas(c: CanvasRenderingContext2D, m: ShapeData, w: numbe
       c.stroke()
       if (m.kind === 'arrow') {
         const hd = arrowHead(P[0], P[1], P[2], P[3], fs)
+        c.setLineDash([])
         c.beginPath()
         c.moveTo(hd[0][0], hd[0][1])
         c.lineTo(hd[1][0], hd[1][1])

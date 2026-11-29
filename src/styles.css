@@ -467,3 +467,45 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 .reader-bar .btn.small { min-width: 40px; }
 .suggest-row { margin: 10px 0 4px; }
 .suggest-row .chip { padding: 4px 10px; font-size: .82rem; }
+
+/* ---------- Renk seçici, kalınlık, panel gizleme ---------- */
+.swatch, .style-dot, .mini-swatch, .cp-preview {
+  background-image: linear-gradient(var(--c, transparent), var(--c, transparent)), conic-gradient(#d1d5db 25%, #fff 0 50%, #d1d5db 0 75%, #fff 0);
+  background-size: 100% 100%, 8px 8px;
+}
+.swatch.recent { width: 26px; height: 26px; }
+.swatch.rainbow { background: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); position: relative; }
+.swatch.rainbow::after { content: '+'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; text-shadow: 0 0 3px #000; }
+.mini-swatch { display: inline-block; width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1px var(--line); vertical-align: -3px; }
+.mini-swatch.big { width: 26px; height: 26px; }
+.palette-row { padding: 2px 0; }
+.cp { display: flex; flex-direction: column; gap: 10px; }
+.cp-grid { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 3px; }
+.cp-cell { aspect-ratio: 1; border: 0; border-radius: 4px; cursor: pointer; padding: 0; min-width: 0; }
+.cp-cell.on { outline: 3px solid var(--ink); outline-offset: 1px; position: relative; z-index: 1; }
+.cp-sv { position: relative; height: 150px; border-radius: 10px; touch-action: none; cursor: crosshair; background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent) !important; background-blend-mode: normal; }
+.cp-knob { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px #0006, 0 2px 6px #0005; pointer-events: none; }
+.cp-slider { display: flex; align-items: center; gap: 10px; font-size: .85rem; color: var(--muted); }
+.cp-slider span { width: 70px; flex: 0 0 auto; }
+.cp-slider b { color: var(--ink); width: 42px; text-align: right; }
+.cp-slider input { flex: 1; padding: 0; border: 0; height: 22px; border-radius: 999px; -webkit-appearance: none; appearance: none; }
+.cp-hue { background: linear-gradient(to right, #f00, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00); }
+.cp-alpha { background: linear-gradient(to right, transparent, var(--c)), conic-gradient(#d1d5db 25%, #fff 0 50%, #d1d5db 0 75%, #fff 0) 0 0 / 10px 10px; }
+.cp-slider input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 2px solid var(--ink); box-shadow: 0 1px 4px #0004; }
+.cp-slider input::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 2px solid var(--ink); }
+.cp-hexrow { display: flex; align-items: center; gap: 10px; }
+.cp-preview { width: 44px; height: 44px; border-radius: 10px; flex: 0 0 auto; box-shadow: 0 0 0 1px var(--line); }
+.cp-hexrow input { font-family: ui-monospace, monospace; text-transform: lowercase; }
+.width-picker { display: flex; flex-direction: column; gap: 4px; }
+.width-num { min-width: 26px; text-align: right; font-size: .85rem; }
+.width-chip { flex: 0 0 auto; height: 36px; padding: 0 4px; border: 1px solid var(--line); background: #fff; border-radius: 9px; cursor: pointer; display: inline-flex; align-items: center; }
+.width-chip.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); background: #eef2ff; }
+.draw-bar.min { padding-top: 6px; }
+.tool.mini { flex: 0 0 auto; min-height: 44px; flex-direction: row; gap: 6px; padding: 0 10px; }
+.tool.mini small { font-size: .8rem; }
+.style-mini { flex: 0 0 auto; width: 48px; height: 44px; border: 1px solid var(--line); background: #fff; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.style-mini .style-dot { width: 26px; }
+.sel-bar { display: flex; flex-direction: column; gap: 6px; }
+.pe-bar.min { padding-top: 8px; }
+.pe-bar .style-panel { max-height: 42vh; overflow-y: auto; }
+.chip.style-chip.on { background: #eef2ff; border-color: var(--ink); color: var(--ink); }

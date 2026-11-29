@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { db, type Pin, type Sheet } from './db'
 import { openPdfBlob, type PdfDoc } from './pdf'
 import type { MarkKind, Markup } from './db'
-import { STAMPS, arrowHead, bbox, cloudPath, textWidth, type ShapeData } from './shapes'
+import { STAMPS, arrowHead, dashArray, bbox, cloudPath, textWidth, type ShapeData } from './shapes'
 import { fetchSheetFile } from './sync'
 
 export interface ViewerHandle {
@@ -39,6 +39,8 @@ export interface DrawTool {
   width: number
   /** damga aracı için seçili damga metni */
   stamp?: string
+  /** çizgi tipi */
+  dash?: 'solid' | 'dash' | 'dot'
 }
 export interface PdfLayer {
   id: string
@@ -63,7 +65,8 @@ type ShapeProps = { m: ShapeData & { id?: string }; pw: number; ph: number; hit?
 function Shape({ m, pw, ph, hit, selected }: ShapeProps) {
   const P = m.pts.map((v, i) => (i % 2 === 0 ? v * pw : v * ph))
   const fs = (m.size ?? 0.01) * pw
-  const base = { stroke: m.color, strokeWidth: m.width, fill: 'none', vectorEffect: 'non-scaling-stroke' as const, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
+  const da = dashArray(m.dash, m.width)?.join(' ')
+  const base = { stroke: m.color, strokeWidth: m.width, fill: 'none', vectorEffect: 'non-scaling-stroke' as const, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, strokeDasharray: da }
   const draw = (c: typeof base & { pointerEvents?: 'stroke' | 'all' }, ghost = false) => {
     const pe = c.pointerEvents
     switch (m.kind) {
@@ -83,7 +86,7 @@ function Shape({ m, pw, ph, hit, selected }: ShapeProps) {
         return (
           <g>
             <line x1={P[0]} y1={P[1]} x2={P[2]} y2={P[3]} {...c} />
-            {m.kind === 'arrow' && <polyline points={hd.map((q) => q.join(',')).join(' ')} {...c} />}
+            {m.kind === 'arrow' && <polyline points={hd.map((q) => q.join(',')).join(' ')} {...c} strokeDasharray={undefined} />}
           </g>
         )
       }
@@ -705,7 +708,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
             />
           ))}
           {draft && props.tool && props.tool.kind !== 'eraser' && props.tool.kind !== 'select' && (
-            <Shape m={{ kind: draft.kind, pts: draft.pts, color: props.tool.color, width: props.tool.width, size: 16 / (pageSize.pw * m.current.s) }} pw={pageSize.pw} ph={pageSize.ph} />
+            <Shape m={{ kind: draft.kind, pts: draft.pts, color: props.tool.color, width: props.tool.width, dash: props.tool.dash, size: 16 / (pageSize.pw * m.current.s) }} pw={pageSize.pw} ph={pageSize.ph} />
           )}
         </svg>
       )}

@@ -1,8 +1,9 @@
 import type React from 'react'
 import { useRef, useState } from 'react'
-import { MARK_COLORS, type MarkLayer, type Markup } from './db'
+import { type MarkLayer, type Markup } from './db'
 import type { DrawTool } from './Viewer'
-import { saveColors, saveStamps, useColors, useStamps, type Stamp } from './settings'
+import { saveStamps, useColors, useStamps, type Stamp } from './settings'
+import { PaletteRow, WidthPicker, solid } from './ColorPicker'
 import { STAMPS } from './shapes'
 import { loadPref, savePref } from './data'
 
@@ -70,6 +71,11 @@ export function DrawBar(p: Props) {
   const stamps = useStamps()
   const [open, setOpen] = useState<GroupKey | null>(() => groupOf(p.tool.kind))
   const [stampEdit, setStampEdit] = useState(false)
+  const [min, setMinState] = useState<boolean>(() => loadPref('drawbarMin', false))
+  const setMin = (v: boolean) => {
+    setMinState(v)
+    savePref('drawbarMin', v)
+  }
   const lastInGroup = useRef<Record<string, ToolKind>>(loadPref('lastTools', {}))
 
   const choose = (k: ToolKind) => {
@@ -95,6 +101,30 @@ export function DrawBar(p: Props) {
   const curGroup = groupOf(p.tool.kind)
   const family = open && open !== 'style' && open !== 'select' && open !== 'eraser' ? GROUPS.find((g) => g.k === open)! : null
 
+  if (min)
+    return (
+      <div className="draw-bar min" data-testid="draw-bar">
+        <div className="draw-opts">
+          <button className="tool mini on" onClick={() => setMin(false)} aria-label="Paneli aç" data-testid="drawbar-expand">
+            <Svg>{ICON[p.tool.kind]}</Svg>
+            <small>{LABEL[p.tool.kind]}</small>
+          </button>
+          <button className="style-mini" onClick={() => (setMin(false), setOpen('style'))} aria-label="Renk ve kalınlık">
+            <span className="style-dot" style={{ ['--c' as string]: p.tool.color, height: Math.max(4, Math.min(16, p.tool.width * 1.2)) }} />
+          </button>
+          <button className="chip" disabled={!p.undoN} onClick={p.onUndo} data-testid="undo">
+            ↶
+          </button>
+          <button className="chip" onClick={() => setMin(false)}>
+            ▴ Panel
+          </button>
+          <button className="btn primary small grow" onClick={p.onDone} data-testid="draw-done">
+            Bitti
+          </button>
+        </div>
+      </div>
+    )
+
   return (
     <div className="draw-bar" data-testid="draw-bar">
       <div className="draw-groups" role="toolbar" aria-label="Çizim araçları">
@@ -104,7 +134,7 @@ export function DrawBar(p: Props) {
           return (
             <button key={g.k} className={`tool${isCur ? ' on' : ''}${g.k === 'style' ? ' style-tool' : ''}`} onClick={() => tapGroup(g)} aria-expanded={g.tools.length > 1 || g.k === 'style' ? open === g.k : undefined} data-testid={`grp-tool-${g.k}`}>
               {g.k === 'style' ? (
-                <span className="style-dot" style={{ background: p.tool.color, height: Math.max(4, Math.min(16, p.tool.width * 1.6)) }} />
+                <span className="style-dot" style={{ ['--c' as string]: p.tool.color, height: Math.max(4, Math.min(16, p.tool.width * 1.2)) }} />
               ) : (
                 <Svg>{ICON[shown!]}</Svg>
               )}
@@ -118,7 +148,7 @@ export function DrawBar(p: Props) {
       </div>
 
       {sel ? (
-        <SelBar m={sel} colors={colors} layers={p.layers} onEdit={p.onEdit} onDelete={p.onDeleteSel} />
+        <SelBar m={sel} layers={p.layers} onEdit={p.onEdit} onDelete={p.onDeleteSel} />
       ) : (
         <>
           {family && (
@@ -143,7 +173,7 @@ export function DrawBar(p: Props) {
               </button>
             </div>
           )}
-          {open === 'style' && <StylePanel tool={p.tool} pickTool={p.pickTool} colors={colors} />}
+          {open === 'style' && <StylePanel tool={p.tool} pickTool={p.pickTool} />}
         </>
       )}
 
@@ -153,6 +183,9 @@ export function DrawBar(p: Props) {
         </button>
         <button className="chip" disabled={!p.undoN} onClick={p.onUndo} data-testid="undo">
           ↶ Geri al
+        </button>
+        <button className="chip" onClick={() => setMin(true)} aria-label="Paneli gizle" data-testid="drawbar-hide">
+          ▾ Gizle
         </button>
         <button className="btn primary small grow" onClick={p.onDone} data-testid="draw-done">
           Bitti
@@ -167,103 +200,56 @@ function groupOf(k: ToolKind): GroupKey | null {
   return GROUPS.find((g) => g.tools.includes(k))?.k ?? null
 }
 
-/* ---------- Stil: renk paleti (eklenir/silinir) ve serbest kalınlık ---------- */
-function StylePanel({ tool, pickTool, colors }: { tool: DrawTool; pickTool: (t: DrawTool) => void; colors: string[] }) {
-  const [edit, setEdit] = useState(false)
-  const pick = useRef<HTMLInputElement>(null)
+/* ---------- Stil: kendi paletin, tüm renkler, kalınlık, çizgi tipi ---------- */
+function StylePanel({ tool, pickTool }: { tool: DrawTool; pickTool: (t: DrawTool) => void }) {
   return (
     <div className="style-panel" data-testid="style-panel">
-      <div className="draw-opts wrap-opts">
-        {colors.map((c) => (
-          <span key={c} className="swatch-wrap">
-            <button className={`swatch${tool.color === c ? ' on' : ''}`} style={{ background: c }} onClick={() => pickTool({ ...tool, color: c })} aria-label={`Renk ${c}`} />
-            {edit && colors.length > 1 && (
-              <button className="swatch-x" aria-label={`${c} rengini paletten çıkar`} onClick={() => void saveColors(colors.filter((x) => x !== c))}>
-                ×
-              </button>
-            )}
-          </span>
-        ))}
-        <button className="swatch add-swatch" aria-label="Palete renk ekle" onClick={() => pick.current?.click()} data-testid="color-add">
-          +
-        </button>
-        <input
-          ref={pick}
-          type="color"
-          className="visually-hidden"
-          defaultValue={tool.color}
-          onChange={(e) => {
-            const c = e.target.value
-            if (!colors.includes(c)) void saveColors([...colors, c])
-            pickTool({ ...tool, color: c })
-          }}
-          data-testid="color-input"
-        />
-        <button className="chip" onClick={() => setEdit((v) => !v)}>
-          {edit ? 'Tamam' : 'Paleti düzenle'}
-        </button>
-        {edit && (
-          <button className="chip" onClick={() => void saveColors(MARK_COLORS)}>
-            Varsayılan
-          </button>
-        )}
-      </div>
-      <label className="width-row">
-        <span>Kalınlık</span>
-        <input type="range" min={1} max={14} step={1} value={tool.width} onChange={(e) => pickTool({ ...tool, width: Number(e.target.value) })} aria-label="Çizgi kalınlığı" data-testid="width" />
-        <svg width="46" height="20" aria-hidden="true">
-          <line x1="4" y1="10" x2="42" y2="10" stroke={tool.color} strokeWidth={tool.width} strokeLinecap="round" />
-        </svg>
-      </label>
+      <PaletteRow value={tool.color} onPick={(c) => pickTool({ ...tool, color: c })} testid="palette" />
+      <WidthPicker width={tool.width} color={tool.color} dash={tool.dash} onWidth={(w) => pickTool({ ...tool, width: w })} onDash={(d) => pickTool({ ...tool, dash: d })} />
     </div>
   )
 }
 
 /* ---------- Seçili çizimi düzenleme ---------- */
-function SelBar({ m, colors, layers, onEdit, onDelete }: { m: Markup; colors: string[]; layers: MarkLayer[]; onEdit: Props['onEdit']; onDelete: Props['onDeleteSel'] }) {
+function SelBar({ m, layers, onEdit, onDelete }: { m: Markup; layers: MarkLayer[]; onEdit: Props['onEdit']; onDelete: Props['onDeleteSel'] }) {
+  const isText = m.kind === 'text' || m.kind === 'stamp'
   return (
-    <div className="draw-opts sel-bar wrap-opts" data-testid="sel-bar">
-      {colors.map((c) => (
-        <button key={c} className={`swatch${m.color === c ? ' on' : ''}`} style={{ background: c }} onClick={() => onEdit(m.id, { color: c })} aria-label={`Rengi ${c} yap`} />
-      ))}
-      {layers.length > 1 && (
-        <select className="chip chip-select" value={m.layer_id} onChange={(e) => onEdit(m.id, { layer_id: e.target.value })} aria-label="Katmana taşı">
-          {layers.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
-        </select>
-      )}
-      {(m.kind === 'text' || m.kind === 'stamp') && (
-        <button
-          className="chip"
-          onClick={() => {
-            const t = prompt('Metin?', m.text ?? '')?.trim()
-            if (t) onEdit(m.id, { text: t })
-          }}
-        >
-          Metni düzenle
+    <div className="sel-bar" data-testid="sel-bar">
+      <PaletteRow value={m.color} onPick={(c) => onEdit(m.id, { color: c })} />
+      {!isText && <WidthPicker width={m.width} color={m.color} dash={m.dash ?? 'solid'} onWidth={(w) => onEdit(m.id, { width: w })} onDash={(d) => onEdit(m.id, { dash: d === 'solid' ? null : d })} />}
+      <div className="draw-opts wrap-opts">
+        {layers.length > 1 && (
+          <select className="chip chip-select" value={m.layer_id} onChange={(e) => onEdit(m.id, { layer_id: e.target.value })} aria-label="Katmana taşı">
+            {layers.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {isText && (
+          <>
+            <button
+              className="chip"
+              onClick={() => {
+                const t = prompt('Metin?', m.text ?? '')?.trim()
+                if (t) onEdit(m.id, { text: t })
+              }}
+            >
+              Metni düzenle
+            </button>
+            <button className="chip" aria-label="Küçült" onClick={() => onEdit(m.id, { size: (m.size ?? 0.01) / 1.25 })}>
+              A−
+            </button>
+            <button className="chip" aria-label="Büyüt" onClick={() => onEdit(m.id, { size: (m.size ?? 0.01) * 1.25 })}>
+              A+
+            </button>
+          </>
+        )}
+        <button className="chip warn" onClick={() => onDelete(m)} data-testid="sel-delete">
+          Sil
         </button>
-      )}
-      {(m.kind === 'text' || m.kind === 'stamp') && (
-        <>
-          <button className="chip" aria-label="Küçült" onClick={() => onEdit(m.id, { size: (m.size ?? 0.01) / 1.25 })}>
-            A−
-          </button>
-          <button className="chip" aria-label="Büyüt" onClick={() => onEdit(m.id, { size: (m.size ?? 0.01) * 1.25 })}>
-            A+
-          </button>
-        </>
-      )}
-      {m.kind !== 'text' && m.kind !== 'stamp' && (
-        <label className="width-row inline">
-          <input type="range" min={1} max={14} value={m.width} onChange={(e) => onEdit(m.id, { width: Number(e.target.value) })} aria-label="Kalınlık" />
-        </label>
-      )}
-      <button className="chip warn" onClick={() => onDelete(m)} data-testid="sel-delete">
-        Sil
-      </button>
+      </div>
     </div>
   )
 }
@@ -334,7 +320,7 @@ function StampManager({ stamps, colors, onClose }: { stamps: Stamp[]; colors: st
         </div>
         <div className="chip-row">
           {colors.map((c) => (
-            <button key={c} className={`swatch small${color === c ? ' on' : ''}`} style={{ background: c }} onClick={() => setColor(c)} aria-label={`Yeni damga rengi ${c}`} />
+            <button key={c} className={`swatch small${color === c ? ' on' : ''}`} style={{ ['--c' as string]: c }} onClick={() => setColor(solid(c))} aria-label={`Yeni damga rengi ${c}`} />
           ))}
         </div>
         <button className="link-btn" onClick={() => confirm('Damgalar varsayılan dörtlüye dönsün mü?') && save(STAMPS)}>
