@@ -1,25 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { loadPref, pushRecent, savePref, useAll } from './data'
+import { Tree } from './Tree'
+import { PinRows } from './PinList'
 import {
   DEFAULT_FOLDERS,
-  PROJECT_TYPE,
-  addUnitType,
-  getUnitTypes,
-  removeUnitType,
-  renameUnitType,
   addCheck,
+  addDefaultChecks,
   addLog,
   addSheet,
   alive,
-  createUnit,
   db,
   deleteSheet,
-  deleteUnit,
-  exportBackup,
   patch,
   setCheckStatus,
   softDelete,
-  unitDeleteImpact,
   unitStats,
   type AnswerType,
   type Check,
@@ -30,256 +25,7 @@ import { inspectPdf } from './pdf'
 import { fmtSize, trCompare } from './util'
 import { SyncBadge } from './Account'
 
-const NEXT_TYPE: Record<string, string> = { proje: 'Blok', parsel: 'Blok', blok: 'Kat', kat: 'Daire' }
 const CHECK_LABEL: Record<CheckStatus, string> = { beklemede: 'Beklemede', devam: 'Devam Ediyor', onaylandi: 'Onaylandı' }
-
-function Breadcrumb({ unit }: { unit: Unit }) {
-  const chain = useLiveQuery(async () => {
-    const out: Unit[] = []
-    let cur: Unit | undefined = unit
-    let guard = 0
-    while (cur && guard++ < 20) {
-      out.unshift(cur)
-      cur = cur.parent_id ? await db.units.get(cur.parent_id) : undefined
-    }
-    return out
-  }, [unit.id, unit.parent_id])
-  return (
-    <nav className="crumbs">
-      <a href="#/">Ana</a>
-      {(chain ?? []).map((u) => (
-        <span key={u.id}>
-          {' › '}
-          {u.id === unit.id ? <b>{u.name}</b> : <a href={`#/u/${u.id}`}>{u.name}</a>}
-        </span>
-      ))}
-    </nav>
-  )
-}
-
-function Stats({ unitId }: { unitId: string }) {
-  const s = useLiveQuery(() => unitStats(unitId), [unitId])
-  const tick = useLiveQuery(async () => (await db.pins.count()) + (await db.logs.count()) + (await db.checks.count()), [])
-  void tick
-  if (!s) return null
-  return (
-    <div className="stats" data-testid="stats">
-      <div className="stat">
-        <b>{s.progress === null ? '—' : `%${s.progress}`}</b>
-        <small>İlerleme</small>
-      </div>
-      <div className="stat">
-        <b>
-          {s.checksDone}/{s.checksTotal}
-        </b>
-        <small>Test onayı</small>
-      </div>
-      <div className="stat">
-        <b>
-          <span className="dot st-kirmizi" />
-          {s.red} <span className="dot st-sari" />
-          {s.yellow} <span className="dot st-yesil" />
-          {s.green}
-        </b>
-        <small>Eksikler</small>
-      </div>
-    </div>
-  )
-}
-
-function TypeManager({ onClose }: { onClose: () => void }) {
-  const types = useLiveQuery(getUnitTypes, []) ?? []
-  const [nw, setNw] = useState('')
-  const add = async () => {
-    if (!nw.trim()) return
-    await addUnitType(nw)
-    setNw('')
-  }
-  return (
-    <div className="sheet-back" onClick={onClose}>
-      <div className="bottom-sheet" onClick={(e) => e.stopPropagation()} data-testid="type-manager">
-        <div className="sheet-head">
-          <strong>Birim türleri</strong>
-          <button className="icon-btn" onClick={onClose} aria-label="Kapat">
-            ✕
-          </button>
-        </div>
-        <p className="muted small-text">
-          Ekleme yaparken öneri olarak çıkar. Bir türün adını değiştirirsen o türdeki bütün birimler de güncellenir. Silmek
-          yalnızca öneriden kaldırır, mevcut birimlere dokunmaz.
-        </p>
-        <div className="inline-add">
-          <input
-            placeholder="Yeni tür (örn. Mahal, Çekirdek)"
-            value={nw}
-            onChange={(e) => setNw(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && void add()}
-            data-testid="type-new"
-          />
-          <button className="btn primary" onClick={() => void add()} data-testid="type-add">
-            Ekle
-          </button>
-        </div>
-        <ul className="rows">
-          {types.map((t) => (
-            <li key={t} className="row">
-              <span className="grow">{t}</span>
-              <button
-                className="icon-btn"
-                aria-label="Adını değiştir"
-                onClick={async () => {
-                  const n = prompt('Yeni ad?', t)?.trim()
-                  if (n) await renameUnitType(t, n)
-                }}
-              >
-                ✎
-              </button>
-              <button className="icon-btn" aria-label="Sil" onClick={() => confirm(`“${t}” öneri listesinden kaldırılsın mı?`) && void removeUnitType(t)}>
-                🗑
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
-  )
-}
-
-function Children({ parent }: { parent: Unit | null }) {
-  const pid = parent?.id ?? null
-  const isHome = !parent
-  const kids = useLiveQuery(() => db.units.filter((u) => u.parent_id === pid && alive(u)).toArray(), [pid])
-  const types = useLiveQuery(getUnitTypes, []) ?? []
-  const [adding, setAdding] = useState(false)
-  const [type, setType] = useState('')
-  const [name, setName] = useState('')
-  const [manage, setManage] = useState(false)
-  if (!kids) return null
-  const sorted = [...kids].sort((a, b) => a.sort_order - b.sort_order || trCompare(a.name, b.name))
-
-  const open = () => {
-    if (!adding && !isHome) {
-      // Kardeşlerle aynı türü öner (A Blok'tan sonra B Blok gibi), yoksa üst birimin bir altını
-      const last = sorted[sorted.length - 1]?.unit_type
-      const next = parent ? NEXT_TYPE[parent.unit_type.toLocaleLowerCase('tr')] : undefined
-      setType(last ?? next ?? '')
-    }
-    setAdding((v) => !v)
-  }
-
-  const submit = async () => {
-    const t = isHome ? PROJECT_TYPE : type.trim()
-    if (!name.trim() || !t) return
-    await createUnit(pid, t, name)
-    if (!isHome) await addUnitType(t)
-    setName('')
-    setAdding(false)
-  }
-
-  return (
-    <section className="card">
-      <div className="card-head">
-        <h3>{isHome ? 'Projelerim' : 'Alt bölümler'}</h3>
-        <button className="btn small primary" onClick={open} data-testid="add-unit">
-          {isHome ? '＋ Yeni proje' : '＋ Ekle'}
-        </button>
-      </div>
-      {adding && (
-        <div className="add-form">
-          <input
-            placeholder={isHome ? 'Proje adı (örn. Kartal Konut Projesi)' : 'Ad (örn. A Blok, 3. Kat)'}
-            value={name}
-            autoFocus
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && void submit()}
-            data-testid="unit-name"
-          />
-          {!isHome && (
-            <div className="field no-margin">
-              Türü
-              <input placeholder="Yaz ya da aşağıdan seç" value={type} onChange={(e) => setType(e.target.value)} data-testid="unit-type" />
-              <div className="type-chips">
-                {types.map((t) => (
-                  <button key={t} className={`chip${t === type ? ' on' : ''}`} onClick={() => setType(t)}>
-                    {t}
-                  </button>
-                ))}
-                <button className="chip edit" onClick={() => setManage(true)} data-testid="manage-types">
-                  ✎ Türleri düzenle
-                </button>
-              </div>
-            </div>
-          )}
-          <button className="btn primary" onClick={() => void submit()} data-testid="unit-save">
-            Kaydet
-          </button>
-        </div>
-      )}
-      {sorted.length === 0 && !adding && (
-        <p className="muted">{isHome ? 'Henüz proje yok. “Yeni proje” ile şantiyeni ekle.' : 'Henüz alt bölüm yok. Blok, kat, daire… ne istersen ekle.'}</p>
-      )}
-      <ul className="rows">
-        {sorted.map((u) => (
-          <ChildRow key={u.id} unit={u} showType={!isHome} />
-        ))}
-      </ul>
-      {manage && <TypeManager onClose={() => setManage(false)} />}
-    </section>
-  )
-}
-
-function ChildRow({ unit, showType }: { unit: Unit; showType: boolean }) {
-  const [menu, setMenu] = useState(false)
-  return (
-    <li className="row">
-      <a className="grow row-link" href={`#/u/${unit.id}`}>
-        {showType && <small className="tag">{unit.unit_type}</small>} {unit.name}
-      </a>
-      <button className="icon-btn" onClick={() => setMenu((v) => !v)} aria-label="Menü">
-        ⋯
-      </button>
-      {menu && (
-        <div className="row-menu">
-          <button
-            onClick={async () => {
-              const n = prompt('Yeni ad?', unit.name)?.trim()
-              if (n) await patch<Unit>('units', unit.id, { name: n })
-              setMenu(false)
-            }}
-          >
-            Adını değiştir
-          </button>
-          {showType && (
-            <button
-              onClick={async () => {
-                const t = prompt('Yeni tür?', unit.unit_type)?.trim()
-                if (t) {
-                  await patch<Unit>('units', unit.id, { unit_type: t })
-                  await addUnitType(t)
-                }
-                setMenu(false)
-              }}
-            >
-              Türünü değiştir
-            </button>
-          )}
-          <button
-            className="danger-text"
-            onClick={async () => {
-              const i = await unitDeleteImpact(unit.id)
-              const extra =
-                i.units + i.sheets + i.pins > 0 ? `\n\nBununla birlikte ${i.units} alt bölüm, ${i.sheets} pafta, ${i.pins} pim de silinir.` : ''
-              if (confirm(`“${unit.name}” silinsin mi?${extra}`)) await deleteUnit(unit.id)
-              setMenu(false)
-            }}
-          >
-            Sil
-          </button>
-        </div>
-      )}
-    </li>
-  )
-}
 
 function Sheets({ unit }: { unit: Unit }) {
   const sheets = useLiveQuery(() => db.sheets.where('unit_id').equals(unit.id).filter(alive).toArray(), [unit.id])
@@ -378,7 +124,14 @@ function Checks({ unit }: { unit: Unit }) {
           ＋ Madde
         </button>
       </div>
-      {list.length === 0 && <p className="muted">Madde yok.</p>}
+      {list.length === 0 && (
+        <div className="empty-tests">
+          <p className="muted">Bu katmanda test listesi yok.</p>
+          <button className="btn dashed" onClick={() => void addDefaultChecks(unit.id)} data-testid="apply-template">
+            Şablon uygula: Kat teslim testleri (5 madde)
+          </button>
+        </div>
+      )}
       <ul className="rows">
         {list.map((c) => (
           <CheckRow key={c.id} c={c} open={open === c.id} toggle={() => setOpen(open === c.id ? null : c.id)} />
@@ -531,76 +284,88 @@ function Logs({ unit }: { unit: Unit }) {
   )
 }
 
-function Footer() {
-  const [info, setInfo] = useState('')
-  const [persisted, setPersisted] = useState<boolean | null>(null)
-  useEffect(() => {
-    void (async () => {
-      try {
-        const e = await navigator.storage?.estimate?.()
-        if (e?.usage !== undefined) setInfo(`Cihazda ${fmtSize(e.usage)} kullanılıyor`)
-        setPersisted((await navigator.storage?.persisted?.()) ?? null)
-        if (navigator.storage?.persist && !(await navigator.storage.persisted())) setPersisted(await navigator.storage.persist())
-      } catch {
-        /* yok say */
-      }
-    })()
-  }, [])
-  return (
-    <footer className="page-foot">
-      <small className="muted">
-        {info} {persisted === false && '· Tarayıcı verileri silebilir, yedek al'}
-      </small>
-      <button
-        className="btn small"
-        onClick={async () => {
-          const b = await exportBackup()
-          const a = document.createElement('a')
-          a.href = URL.createObjectURL(b)
-          a.download = `santiyepin-yedek-${new Date().toISOString().slice(0, 10)}.json`
-          a.click()
-          setTimeout(() => URL.revokeObjectURL(a.href), 5000)
-        }}
-      >
-        Yedek indir
-      </button>
-    </footer>
-  )
-}
+type Tab = 'plan' | 'eksik' | 'test' | 'kayit' | 'alt'
 
-export function UnitScreen({ unitId }: { unitId: string | null }) {
-  const unit = useLiveQuery(async () => (unitId ? ((await db.units.get(unitId)) ?? null) : null), [unitId])
-  if (unitId && unit === undefined) return <div className="center-msg">Yükleniyor…</div>
-  if (unitId && (!unit || unit.deleted_at))
+export function UnitScreen({ unitId }: { unitId: string }) {
+  const unit = useLiveQuery(async () => (await db.units.get(unitId)) ?? null, [unitId])
+  const data = useAll()
+  const stats = useLiveQuery(() => unitStats(unitId), [unitId])
+  const [tab, setTabState] = useState<Tab>(() => loadPref<Tab>('tab', 'plan'))
+  const setTab = (t: Tab) => {
+    setTabState(t)
+    savePref('tab', t)
+  }
+  useEffect(() => pushRecent(unitId), [unitId])
+
+  if (unit === undefined || !data) return <div className="center-msg">Yükleniyor…</div>
+  if (!unit || unit.deleted_at)
     return (
       <div className="center-msg">
-        Bu birim bulunamadı. <a href="#/">Ana ekran</a>
+        Bu katman bulunamadı. <a href="#/">Ana ekran</a>
       </div>
     )
-  const u = unit ?? null
+  const t = data.tally(unit.id)
+  const kids = data.kids(unit.id)
+  const ids = data.descendants(unit.id)
+  const pins = data.pins.filter((p) => {
+    const u = data.pinUnit(p)
+    return u && ids.has(u)
+  })
+  const back = unit.parent_id && data.byId.get(unit.parent_id)?.parent_id ? `#/u/${unit.parent_id}` : '#/'
+  const TABS: [Tab, string][] = [
+    ['plan', 'Plan'],
+    ['eksik', `Eksikler${t.red + t.yellow ? ` (${t.red + t.yellow})` : ''}`],
+    ['test', 'Testler'],
+    ['kayit', 'Kayıtlar'],
+    ['alt', `Alt katmanlar${kids.length ? ` (${kids.length})` : ''}`],
+  ]
   return (
     <div className="page">
       <header className="topbar">
-        {u ? (
-          <a className="icon-btn" href={u.parent_id ? `#/u/${u.parent_id}` : '#/'} aria-label="Geri">
-            ←
-          </a>
-        ) : null}
+        <a className="icon-btn" href={back} aria-label="Geri">
+          ←
+        </a>
         <div className="top-title">
-          <strong>{u ? u.name : 'ŞantiyePin'}</strong>
-          <small>{u ? u.unit_type : 'Eksik takip ve kalite kontrol'}</small>
+          <small className="ellipsis">{data.path(unit.id) || 'Proje'}</small>
+          <strong>{unit.name}</strong>
         </div>
         <SyncBadge />
       </header>
       <main>
-        {u && <Breadcrumb unit={u} />}
-        {u && <Stats unitId={u.id} />}
-        <Children parent={u} />
-        {u && <Sheets unit={u} />}
-        {u && <Checks unit={u} />}
-        {u && <Logs unit={u} />}
-        {!u && <Footer />}
+        <div className="stats" data-testid="stats">
+          <div className="stat">
+            <b>{stats?.progress == null ? '—' : `%${stats.progress}`}</b>
+            <small>İlerleme</small>
+          </div>
+          <div className="stat">
+            <b>{stats && stats.checksTotal ? `${stats.checksDone}/${stats.checksTotal}` : '—'}</b>
+            <small>Test onayı</small>
+          </div>
+          <div className="stat">
+            <b>
+              <span className="dot st-kirmizi" /> {t.red} <span className="dot st-sari" /> {t.yellow} <span className="dot st-yesil" /> {t.green}
+            </b>
+            <small>Eksikler</small>
+          </div>
+        </div>
+        <nav className="tabs" role="tablist">
+          {TABS.map(([k, l]) => (
+            <button key={k} role="tab" aria-selected={tab === k} className={`tab${tab === k ? ' on' : ''}`} onClick={() => setTab(k)} data-testid={`tab-${k}`}>
+              {l}
+            </button>
+          ))}
+        </nav>
+        {tab === 'plan' && <Sheets unit={unit} />}
+        {tab === 'eksik' && (
+          <section className="card">
+            <PinRows pins={pins} data={data} empty="Bu katmanda ve altında eksik yok." />
+          </section>
+        )}
+        {tab === 'test' && <Checks unit={unit} />}
+        {tab === 'kayit' && <Logs unit={unit} />}
+        {tab === 'alt' && <Tree data={data} rootId={unit.id} rootLabel={`${unit.name} içine katman ekle`} />}
       </main>
     </div>
   )
 }
+

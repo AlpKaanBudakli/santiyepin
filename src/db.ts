@@ -193,16 +193,26 @@ export async function createUnit(parent_id: string | null, unit_type: string, na
   const unit: Unit = {
     ...base(),
     parent_id,
-    unit_type: unit_type.trim() || 'Kat',
+    unit_type: unit_type.trim(),
     name: name.trim(),
     sort_order: siblings.reduce((m, u) => Math.max(m, u.sort_order), 0) + 1,
   }
   await db.transaction('rw', db.units, db.checks, db.outbox, async () => {
     await db.units.add(unit)
     await mark('units', unit.id)
-    if (unit.unit_type.toLocaleLowerCase('tr') === 'kat') await addDefaultChecks(unit.id)
   })
   return unit
+}
+
+/** Virgülle ayrılmış birden fazla adı tek seferde ekler: "Daire 1, Daire 2". */
+export async function createUnits(parent_id: string | null, text: string): Promise<Unit[]> {
+  const names = text
+    .split(',')
+    .map((n) => n.trim())
+    .filter(Boolean)
+  const out: Unit[] = []
+  for (const n of names) out.push(await createUnit(parent_id, '', n))
+  return out
 }
 
 export async function addDefaultChecks(unit_id: string) {

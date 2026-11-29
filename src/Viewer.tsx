@@ -15,6 +15,8 @@ interface Props {
   selectedId: string | null
   onAddPin: (x: number, y: number) => void
   onPinTap: (id: string) => void
+  /** Açılışta bu noktaya yakınlaş (listeden bir eksiğe gelince). */
+  initialFocus?: { x: number; y: number } | null
 }
 
 /** Görünür alanın çevresine bırakılan ekstra çizim payı (kaydırırken boşluk görünmesin). */
@@ -249,6 +251,13 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
           M.H = el.clientHeight
         }
         fitView()
+        const f = propsRef.current.initialFocus
+        if (f) {
+          M.s = M.sFit * 5
+          M.tx = M.W / 2 - f.x * M.pw * M.s
+          M.ty = M.H / 2 - f.y * M.ph * M.s
+          clampView()
+        }
         setStatus('ready')
         await render()
       } catch (e: any) {

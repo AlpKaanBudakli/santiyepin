@@ -4,7 +4,7 @@
   --ink: #1f2a37;
   --muted: #6b7280;
   --line: #e2ddd0;
-  --accent: #e8590c;
+  --accent: #c2410c;
   --red: #d92d20;
   --yellow: #f2a900;
   --green: #2f9e44;
@@ -146,3 +146,67 @@ input, select, textarea {
 .sync-badge.err { border-color: var(--red); background: var(--red); }
 .sync-badge.off { background: var(--accent); border-color: var(--accent); }
 .bottom-sheet { color: var(--ink); text-align: left; }
+
+/* ---------- Açılış ekranı ---------- */
+.project-btn { flex: 1; min-width: 0; background: none; border: 0; color: #fff; text-align: left; display: flex; flex-direction: column; line-height: 1.2; padding: 4px 0; font: inherit; }
+.project-btn small { color: #cbd5e1; font-size: .78rem; }
+.project-btn strong { font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.search { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 0 4px 0 12px; height: 48px; color: var(--muted); }
+.search input { border: 0; padding: 0; outline: none; background: transparent; flex: 1; color: var(--ink); }
+.summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.sum { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 4px; display: flex; flex-direction: column; align-items: center; }
+.sum b { font-size: 1.45rem; }
+.sum small { color: #4b5563; }
+.sum.red b { color: #b42318; } .sum.yellow b { color: #8a6100; } .sum.green b { color: #237a36; }
+.notice { margin-top: 8px; background: #fff4e5; border: 1px solid #f5d0a9; border-radius: 12px; padding: 10px 12px; font-size: .92rem; }
+.section-label { font-size: .75rem; letter-spacing: .06em; color: var(--muted); margin: 18px 4px 6px; font-weight: 600; }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; margin: 18px 4px 6px; }
+.section-head .section-label { margin: 0; }
+.recents { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.recent { flex: 0 0 auto; min-width: 130px; max-width: 200px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; }
+.recent small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.welcome { display: flex; flex-direction: column; gap: 10px; }
+.welcome h2 { margin: 0; }
+.filters.flush { padding: 0 0 10px; }
+.cnt { border-radius: 999px; padding: 1px 8px; font-size: .78rem; font-weight: 700; }
+.cnt.red { background: #b42318; color: #fff; } .cnt.yellow { background: #f2c14e; color: var(--ink); }
+
+/* ---------- Katman ağacı ---------- */
+.tree { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 6px; margin-bottom: 12px; }
+.tnode { border-radius: 10px; }
+.tnode.d0 + .tnode.d0 { margin-top: 2px; }
+.tnode.open { background: #f7f2e6; }
+.tnode.d1.open { background: #efe9da; }
+.tnode.d2.open { background: #e7e0cf; }
+.tnode.d3.open, .tnode.d4.open { background: #dfd7c4; }
+.trow { display: flex; align-items: center; min-height: 50px; position: relative; }
+.tarrow { width: 40px; height: 50px; background: none; border: 0; color: #4b5563; font-size: .95rem; flex: 0 0 auto; }
+.tname { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 50px; padding-right: 4px; }
+.tlabel { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.tlabel span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tlabel .strong { font-weight: 700; }
+.tlabel small { color: var(--muted); font-size: .78rem; }
+.tmore { color: var(--muted); }
+.tkids { margin-left: 14px; border-left: 3px solid #e8b08a; border-radius: 0 0 0 6px; padding: 0 0 4px 4px; }
+.tnode.d1 > .tkids { border-left-color: #c9a98e; }
+.tnode.d2 > .tkids, .tnode.d3 > .tkids, .tnode.d4 > .tkids { border-left-color: #a8a291; }
+.tadd { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; background: none; border: 0; color: #c2410c; font: inherit; font-weight: 600; font-size: .92rem; padding: 0 10px; text-align: left; cursor: pointer; }
+.tplus { width: 22px; height: 22px; border-radius: 6px; border: 1.5px dashed #c2410c; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.tadd-form { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+.tadd-form input { border-color: #c2410c; }
+.inline-add.no-margin { margin: 0; }
+.btn.grow { flex: 1; }
+
+/* ---------- Katman sayfası ---------- */
+.tabs { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 12px; scrollbar-width: none; }
+.tab { flex: 0 0 auto; border: 0; border-radius: 10px; padding: 10px 12px; font: inherit; font-size: .92rem; font-weight: 600; background: #e8e2d4; color: var(--ink); min-height: 44px; cursor: pointer; }
+.tab.on { background: var(--ink); color: #fff; }
+.btn.dashed { border: 1.5px dashed #c2410c; color: #c2410c; background: #fff; }
+.empty-tests { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
+a.row { color: inherit; }
+.seg-btn.on.st-kirmizi { background: var(--red); color: #fff; }
+.seg-btn.on.st-sari { background: var(--yellow); color: var(--ink); }
+.seg-btn.on.st-yesil { background: #237a36; color: #fff; }
+.seg-btn.st-kirmizi { border-color: var(--red); } .seg-btn.st-sari { border-color: var(--yellow); } .seg-btn.st-yesil { border-color: #237a36; }
+.seg-btn:not(.on) { background: #fff; color: var(--ink); }

@@ -4,12 +4,12 @@ import { addPin, alive, db } from './db'
 import { Viewer, type ViewerHandle } from './Viewer'
 import { PinSheet } from './PinSheet'
 
-export function SheetScreen({ sheetId }: { sheetId: string }) {
+export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: string | null }) {
   const sheet = useLiveQuery(() => db.sheets.get(sheetId), [sheetId])
   const unit = useLiveQuery(async () => (sheet ? db.units.get(sheet.unit_id) : undefined), [sheet?.unit_id])
   const pins = useLiveQuery(() => db.pins.where('sheet_id').equals(sheetId).filter(alive).toArray(), [sheetId]) ?? []
   const [addMode, setAddMode] = useState(false)
-  const [selId, setSelId] = useState<string | null>(null)
+  const [selId, setSelId] = useState<string | null>(pinId ?? null)
   const [list, setList] = useState(false)
   const [filter, setFilter] = useState<'hepsi' | 'kirmizi' | 'sari' | 'yesil'>('hepsi')
   const viewer = useRef<ViewerHandle>(null)
@@ -52,6 +52,7 @@ export function SheetScreen({ sheetId }: { sheetId: string }) {
         <Viewer
           ref={viewer}
           sheet={sheet}
+          initialFocus={pinId ? (pins.find((p) => p.id === pinId) ?? null) : null}
           pins={shown}
           addMode={addMode}
           selectedId={selId}
