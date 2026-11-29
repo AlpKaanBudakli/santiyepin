@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { fetchPhoto, getSyncState } from './sync'
-import { addPinPhoto, addSub, alive, db, deletePin, isOverdue, patch, removePinPhoto, setPinStatus, type Pin, type PinStatus } from './db'
+import { addClosePhoto, addPinPhoto, addSub, alive, approveSubDone, awaitingApproval, db, deletePin, isOverdue, patch, rejectSubDone, removePinPhoto, replacePhoto, setPinStatus, type Pin, type PinStatus } from './db'
+import { PhotoEditor } from './PhotoEditor'
 import { shrinkImage, todayStr, trCompare, useObjectUrl } from './util'
 
 const STATUS: { v: PinStatus; label: string }[] = [
@@ -21,14 +22,28 @@ const plusDays = (n: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-function Photo({ id, owner, onRemove, readOnly }: { id: string; owner: string; onRemove: () => void; readOnly?: boolean }) {
+function Photo({ id, owner, onRemove, readOnly, onCopy }: { id: string; owner: string; onRemove: () => void; readOnly?: boolean; onCopy?: (b: Blob) => Promise<void> }) {
   const row = useLiveQuery(() => db.files.get(id).then((r) => r ?? null), [id])
   useEffect(() => {
     if (row === null) void fetchPhoto(id, owner)
   }, [row, id, owner])
   const url = useObjectUrl(row?.blob)
   const [big, setBig] = useState(false)
+  const [edit, setEdit] = useState(false)
   if (!url) return <div className="thumb loading" aria-label="Fotoğraf yükleniyor" />
+  if (edit && row)
+    return (
+      <PhotoEditor
+        blob={row.blob}
+        onCancel={() => setEdit(false)}
+        onSave={async (b, mode) => {
+          if (mode === 'replace') await replacePhoto(id, b)
+          else await onCopy?.(b)
+          setEdit(false)
+          setBig(false)
+        }}
+      />
+    )
   return (
     <>
       <button className="thumb" onClick={() => setBig(true)} aria-label="Fotoğrafı büyüt">
@@ -37,6 +52,18 @@ function Photo({ id, owner, onRemove, readOnly }: { id: string; owner: string; o
       {big && (
         <div className="lightbox" onClick={() => setBig(false)}>
           <img src={url} alt="Eksik fotoğrafı" />
+          {!readOnly && (
+            <button
+              className="btn primary"
+              onClick={(e) => {
+                e.stopPropagation()
+                setEdit(true)
+              }}
+              data-testid="photo-draw"
+            >
+              ✎ Üzerine çiz
+            </button>
+          )}
           {!readOnly && <button
             className="btn danger"
             onClick={(e) => {
@@ -84,6 +111,33 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
   const [err, setErr] = useState('')
   const [title, setTitle] = useState(pin.title ?? '')
   const [allSubs, setAllSubs] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const closeCam = useRef<HTMLInputElement>(null)
+  const closeGal = useRef<HTMLInputElement>(null)
+  const closeWithPhotos = async (files: FileList | null) => {
+    if (!files?.length) return
+    setBusy(true)
+    try {
+      for (const f of Array.from(files)) await addClosePhoto(pin, await shrinkImage(f))
+      const cur = (await db.pins.get(pin.id)) ?? pin
+      await setPinStatus(cur, 'yesil')
+      setClosing(false)
+    } catch {
+      setErr('Fotoğraf eklenemedi.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const addAfter = async (files: FileList | null) => {
+    if (!files?.length) return
+    setBusy(true)
+    try {
+      for (const f of Array.from(files)) await addClosePhoto(pin, await shrinkImage(f))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const closeIds = pin.close_photo_ids ?? []
 
   const saveTitle = (t: string) => {
     if (t.trim() !== (pin.title ?? '')) void patch<Pin>('pins', pin.id, { title: t.trim() || null })
@@ -129,6 +183,54 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
         </div>
 
         {readOnly && <p className="ro-note">Sadece görüntüleme yetkin var.</p>}
+        {awaitingApproval(pin) && (
+          <div className="approve-box" data-testid="approve-box">
+            <span>
+              <b>Taşeron “Yaptım” dedi</b> <small className="muted">{fmtDate(pin.sub_done_at)}</small>
+            </span>
+            {pin.sub_note && <p className="small-text">“{pin.sub_note}”</p>}
+            {closeIds.length > 0 && <p className="small-text">{closeIds.length} kapanış fotoğrafı gönderdi (aşağıda “Sonra”).</p>}
+            {!readOnly && (
+              <div className="inline-add no-margin">
+                <button className="btn small primary grow" onClick={() => void approveSubDone(pin)} data-testid="approve">
+                  Onayla ve kapat
+                </button>
+                <button className="btn small" onClick={() => void rejectSubDone(pin)}>
+                  Reddet (açık kalsın)
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+        {closing && (
+          <div className="close-box" data-testid="close-box">
+            <b>Eksik kapatılıyor</b>
+            <p className="small-text muted">İstersen işin bittiğini gösteren bir “sonra” fotoğrafı ekle.</p>
+            <div className="inline-add no-margin wrap">
+              <button className="btn small primary" disabled={busy} onClick={() => closeCam.current?.click()}>
+                📷 Fotoğrafla kapat
+              </button>
+              <button className="btn small" disabled={busy} onClick={() => closeGal.current?.click()} data-testid="close-gallery">
+                Galeriden
+              </button>
+              <button
+                className="btn small"
+                onClick={async () => {
+                  await setPinStatus(pin, 'yesil')
+                  setClosing(false)
+                }}
+                data-testid="close-nophoto"
+              >
+                Fotoğrafsız kapat
+              </button>
+              <button className="btn small" onClick={() => setClosing(false)}>
+                Vazgeç
+              </button>
+            </div>
+            <input ref={closeCam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void closeWithPhotos(e.target.files)} />
+            <input ref={closeGal} type="file" accept="image/*" multiple hidden onChange={(e) => void closeWithPhotos(e.target.files)} data-testid="close-photo-input" />
+          </div>
+        )}
         <fieldset className="plain-fieldset" disabled={readOnly}>
         <div className="seg" role="radiogroup" aria-label="Durum">
           {STATUS.map((s) => (
@@ -137,7 +239,7 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
               role="radio"
               aria-checked={pin.status === s.v}
               className={`seg-btn st-${s.v}${pin.status === s.v ? ' on' : ''}`}
-              onClick={() => void setPinStatus(pin, s.v)}
+              onClick={() => (s.v === 'yesil' && pin.status !== 'yesil' ? setClosing(true) : void setPinStatus(pin, s.v))}
               data-testid={`status-${s.v}`}
             >
               {s.label}
@@ -147,10 +249,10 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
 
         </fieldset>
         <div className="field">
-          <span>Fotoğraflar</span>
+          <span>{closeIds.length || pin.status === 'yesil' ? 'Önce (açılış fotoğrafları)' : 'Fotoğraflar'}</span>
           <div className="thumbs">
             {pin.photo_ids.map((id) => (
-              <Photo key={id} id={id} owner={pin.owner_id} readOnly={readOnly} onRemove={() => void removePinPhoto(pin, id)} />
+              <Photo key={id} id={id} owner={pin.owner_id} readOnly={readOnly} onRemove={() => void removePinPhoto(pin, id)} onCopy={(b) => addPinPhoto(pin, b)} />
             ))}
             {!readOnly && <button className="thumb add" disabled={busy} onClick={() => camRef.current?.click()} aria-label="Kamerayla çek">
               {busy ? '…' : <CameraIcon />}
@@ -166,6 +268,24 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
           <input ref={galRef} type="file" accept="image/*" multiple hidden onChange={(e) => void addPhotos(e.target.files)} data-testid="photo-input" />
           {err && <div className="err-text">{err}</div>}
         </div>
+        {(closeIds.length > 0 || pin.status === 'yesil') && (
+          <div className="field">
+            <span>Sonra (kapanış fotoğrafları)</span>
+            <div className="thumbs">
+              {closeIds.map((id) => (
+                <Photo key={id} id={id} owner={pin.owner_id} readOnly={readOnly} onRemove={() => void removePinPhoto(pin, id)} onCopy={(b) => addClosePhoto(pin, b)} />
+              ))}
+              {!readOnly && (
+                <label className="thumb add" aria-label="Kapanış fotoğrafı ekle">
+                  <CameraIcon />
+                  <small>Ekle</small>
+                  <input type="file" accept="image/*" multiple hidden onChange={(e) => void addAfter(e.target.files)} />
+                </label>
+              )}
+              {readOnly && closeIds.length === 0 && <small className="muted">Fotoğrafsız kapatıldı</small>}
+            </div>
+          </div>
+        )}
         <fieldset className="plain-fieldset" disabled={readOnly}>
 
         <label className="field">

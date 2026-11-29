@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { createUnit, deleteUnit, exportBackup, patch, unitDeleteImpact, type Unit } from './db'
+import { awaitingApproval, createUnit, deleteUnit, exportBackup, patch, unitDeleteImpact, type Unit } from './db'
 import { loadPref, savePref, useAll, type AllData } from './data'
 import { SyncBadge } from './Account'
 import { canEditOwner, useSync, type SyncState } from './sync'
@@ -30,6 +30,7 @@ export function Home() {
   const waiting = data.waiting(project.id)
   const overdue = data.overdue(project.id)
   const ids = data.descendants(project.id)
+  const approvals = data.pins.filter((p) => awaitingApproval(p) && ids.has(data.pinUnit(p) ?? '')).length
   const recent = loadPref<string[]>('recent', [])
     .filter((id) => id !== project.id && ids.has(id))
     .slice(0, 5)
@@ -102,6 +103,11 @@ export function Home() {
             {overdue > 0 && (
               <a className="notice late" href={`#/e/${project.id}/gecikmis`} data-testid="overdue">
                 {overdue} eksiğin termini geçti — listeyi aç
+              </a>
+            )}
+            {approvals > 0 && (
+              <a className="notice info" href={`#/e/${project.id}/onay`} data-testid="approvals">
+                {approvals} eksik için taşeron “yaptım” dedi — onayla
               </a>
             )}
             {waiting > 0 && <div className="notice">{waiting} test maddesi onay bekliyor</div>}

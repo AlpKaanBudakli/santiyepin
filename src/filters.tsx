@@ -1,8 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { alive, db, isOverdue, type Pin } from './db'
+import { alive, awaitingApproval, db, isOverdue, type Pin } from './db'
 import { trCompare, todayStr } from './util'
 
-export type StatusFilter = 'acik' | 'kirmizi' | 'sari' | 'yesil' | 'gecikmis' | 'hepsi'
+export type StatusFilter = 'acik' | 'kirmizi' | 'sari' | 'yesil' | 'gecikmis' | 'onay' | 'hepsi'
 export interface PinFilter {
   status: StatusFilter
   /** taşeron id, 'yok' = atanmamış, null = hepsi */
@@ -15,6 +15,7 @@ export const STATUS_FILTERS: { v: StatusFilter; label: string; dot?: string }[] 
   { v: 'sari', label: 'Devam', dot: 'st-sari' },
   { v: 'yesil', label: 'Bitti', dot: 'st-yesil' },
   { v: 'gecikmis', label: 'Gecikmiş' },
+  { v: 'onay', label: 'Onay bekleyen' },
   { v: 'hepsi', label: 'Hepsi' },
 ]
 
@@ -27,6 +28,8 @@ export function applyFilter(pins: Pin[], f: PinFilter): Pin[] {
         return p.status !== 'yesil'
       case 'gecikmis':
         return isOverdue(p, today)
+      case 'onay':
+        return awaitingApproval(p)
       case 'hepsi':
         return true
       default:
@@ -66,9 +69,9 @@ export function FilterBar({ value, onChange, pins }: { value: PinFilter; onChang
         )}
         {STATUS_FILTERS.map((x) => {
           const n = count(x.v)
-          if (x.v === 'gecikmis' && n === 0 && value.status !== 'gecikmis') return null
+          if ((x.v === 'gecikmis' || x.v === 'onay') && n === 0 && value.status !== x.v) return null
           return (
-            <button key={x.v} className={`chip${value.status === x.v ? ' on' : ''}${x.v === 'gecikmis' ? ' warn' : ''}`} onClick={() => onChange({ ...value, status: x.v })}>
+            <button key={x.v} className={`chip${value.status === x.v ? ' on' : ''}${x.v === 'gecikmis' ? ' warn' : x.v === 'onay' ? ' info' : ''}`} onClick={() => onChange({ ...value, status: x.v })}>
               {x.dot && <span className={`dot ${x.dot}`} />} {x.label} <small>{n}</small>
             </button>
           )

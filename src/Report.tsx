@@ -288,10 +288,11 @@ export async function buildReport(data: AllData, rootId: string, filter: PinFilt
 
     /* Eksik satırları */
     for (const p of list) {
-      const photos = p.photo_ids.slice(0, 3)
+      const after = (p.close_photo_ids ?? []).slice(0, 3)
+      const photos = p.photo_ids.slice(0, after.length ? 2 : 3)
       const titleLines = wrap(r.c, p.title || 'Başlıksız', W - 2 * M - 120, `600 28px ${FONT}`, 2)
       const noteLines = p.note ? wrap(r.c, p.note, W - 2 * M - 120, `400 22px ${FONT}`, 3) : []
-      const rowH = 24 + titleLines.length * 36 + 34 + noteLines.length * 30 + (photos.length ? 250 : 0) + 20
+      const rowH = 24 + titleLines.length * 36 + 34 + noteLines.length * 30 + (photos.length || after.length ? 250 + (after.length ? 30 : 0) : 0) + 20
       ensure(r, rowH)
       const top = r.y
       badge(r.c, M + 30, top + 34, 26, p.status, String(p.pin_no))
@@ -307,6 +308,7 @@ export async function buildReport(data: AllData, rootId: string, filter: PinFilt
         p.due_date ? `Termin: ${fmtDate(p.due_date)}${isOverdue(p) ? ' (GECİKMİŞ)' : ''}` : null,
         `Açıldı: ${fmtDate(p.created_at)}`,
         p.closed_at ? `Kapandı: ${fmtDate(p.closed_at)}` : null,
+        p.sub_done_at && p.status !== 'yesil' ? 'Taşeron bitirdi, onay bekliyor' : null,
       ]
         .filter(Boolean)
         .join(' · ')
@@ -316,12 +318,17 @@ export async function buildReport(data: AllData, rootId: string, filter: PinFilt
         text(r, l, M + 80, y, `400 22px ${FONT}`, '#374151')
         y += 30
       }
-      if (photos.length) {
+      if (photos.length || after.length) {
+        // Önce / sonra yan yana
+        const groups: [string, string[]][] = after.length ? [['ÖNCE', photos], ['SONRA', after]] : [['', photos]]
         let x = M + 80
-        for (const id of photos) {
-          const img = await imageOf(await photoBlob(id, p.owner_id))
-          if (img) {
-            const box = 230
+        const box = after.length ? 200 : 230
+        if (after.length) y += 30
+        for (const [label, ids] of groups) {
+          if (label) text(r, label, x, y - 26, `700 20px ${FONT}`, label === 'SONRA' ? '#237a36' : '#6b7280')
+          for (const id of ids) {
+            const img = await imageOf(await photoBlob(id, p.owner_id))
+            if (!img) continue
             const k = Math.max(box / img.width, box / img.height)
             const sw = box / k
             const sh = box / k
@@ -332,10 +339,19 @@ export async function buildReport(data: AllData, rootId: string, filter: PinFilt
             r.c.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y + 6, box, box)
             r.c.restore()
             img.close()
-            x += box + 14
+            x += box + 12
+          }
+          if (label === 'ÖNCE') {
+            r.c.strokeStyle = '#d6cfbd'
+            r.c.lineWidth = 2
+            r.c.beginPath()
+            r.c.moveTo(x + 6, y)
+            r.c.lineTo(x + 6, y + box + 10)
+            r.c.stroke()
+            x += 24
           }
         }
-        y += 250
+        y += box + 20
       }
       r.c.strokeStyle = '#e5e0d3'
       r.c.lineWidth = 1

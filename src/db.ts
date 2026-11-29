@@ -46,6 +46,11 @@ export interface Pin extends Base {
   due_date?: string | null
   /** "Bitti" yapıldığı an */
   closed_at?: string | null
+  /** Kapanış (sonra) fotoğrafları */
+  close_photo_ids?: string[]
+  /** Taşeron linkten "Yaptım" dedi (onay bekliyor) */
+  sub_done_at?: string | null
+  sub_note?: string | null
 }
 export interface Check extends Base {
   unit_id: string
@@ -415,6 +420,7 @@ export async function addPin(sheet_id: string, x: number, y: number): Promise<Pi
     photo_ids: [],
     due_date: null,
     closed_at: null,
+    close_photo_ids: [],
   }
   await db.pins.add(pin)
   await mark('pins', pin.id)
@@ -442,9 +448,32 @@ export async function addPinPhoto(pin: Pin, blob: Blob) {
 }
 
 export async function removePinPhoto(pin: Pin, photoId: string) {
-  await patch<Pin>('pins', pin.id, { photo_ids: pin.photo_ids.filter((x) => x !== photoId) })
+  await patch<Pin>('pins', pin.id, { photo_ids: pin.photo_ids.filter((x) => x !== photoId), close_photo_ids: (pin.close_photo_ids ?? []).filter((x) => x !== photoId) })
   await db.files.delete(photoId)
 }
+
+/** Kapanış (sonra) fotoğrafı ekler */
+export async function addClosePhoto(pin: Pin, blob: Blob) {
+  const id = uid()
+  await db.files.put({ id, kind: 'photo', blob, created_at: nowIso() })
+  const cur = (await db.pins.get(pin.id)) ?? pin
+  await patch<Pin>('pins', pin.id, { close_photo_ids: [...(cur.close_photo_ids ?? []), id] })
+}
+
+/** Var olan fotoğrafın içeriğini değiştirir (üzerine çizim); buluta yeniden yüklenir */
+export async function replacePhoto(photoId: string, blob: Blob) {
+  await db.files.put({ id: photoId, kind: 'photo', blob, created_at: nowIso(), uploaded: false })
+  queueMicrotask(() => window.dispatchEvent(new Event('santiye:dirty')))
+}
+
+/** Taşeronun "Yaptım" bildirimini onayla (eksik kapanır) ya da reddet (açık kalır) */
+export async function approveSubDone(pin: Pin) {
+  await patch<Pin>('pins', pin.id, { status: 'yesil', closed_at: pin.closed_at ?? nowIso() })
+}
+export async function rejectSubDone(pin: Pin) {
+  await patch<Pin>('pins', pin.id, { sub_done_at: null })
+}
+export const awaitingApproval = (p: Pin) => !!p.sub_done_at && p.status !== 'yesil'
 
 /* ---------- Taşeronlar ---------- */
 

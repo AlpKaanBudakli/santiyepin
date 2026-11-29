@@ -8,6 +8,7 @@ import { SheetScreen } from './SheetScreen'
 import { ShareScreen } from './Share'
 import { Login, NewPassword } from './Login'
 import { useSync } from './sync'
+import { LinkScreen } from './LinkScreen'
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { err: Error | null }> {
   state = { err: null as Error | null }
@@ -43,10 +44,13 @@ type Route =
   | { name: 'subs' }
   | { name: 'table'; id: string }
   | { name: 'share' }
+  | { name: 'link'; token: string }
 
 function parse(hash: string): Route {
   if (/^#\/t\b/.test(hash)) return { name: 'subs' }
   if (/^#\/paylasim\b/.test(hash)) return { name: 'share' }
+  const lk = hash.match(/^#\/l\/([\w-]+)/)
+  if (lk) return { name: 'link', token: lk[1] }
   const x = hash.match(/^#\/x\/([\w-]+)/)
   if (x) return { name: 'table', id: x[1] }
   const m = hash.match(/^#\/(u|s|e)\/([\w-]+)(?:\/([\w-]+))?(?:\/([\w-]+))?/)
@@ -64,6 +68,7 @@ export function App() {
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
+  if (route.name === 'link') return <LinkScreen token={route.token} />
   if (!sync.ready) return <div className="center-msg">ŞantiyePin açılıyor…</div>
   if (sync.recovery) return <NewPassword />
   if (!sync.session) return <Login />

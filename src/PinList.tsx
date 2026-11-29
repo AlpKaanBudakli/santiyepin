@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { isOverdue, type Pin } from './db'
+import { awaitingApproval, isOverdue, type Pin } from './db'
 import { loadPref, savePref, useAll, type AllData } from './data'
 import { SyncBadge } from './Account'
 import { FilterBar, applyFilter, filterLabel, type PinFilter, type StatusFilter } from './filters'
@@ -36,6 +36,7 @@ export function PinRows({ pins, data, empty }: { pins: Pin[]; data: AllData; emp
                   {sheet ? ` · ${sheet.code}` : ''}
                   {sub ? ` · ${sub.name}` : ''}
                 </small>
+                {awaitingApproval(p) && <small className="due info">Taşeron bitirdi · onay bekliyor</small>}
                 {(p.due_date || late) && p.status !== 'yesil' && (
                   <small className={late ? 'due late' : 'due'}>
                     {late ? 'Gecikmiş · ' : 'Termin '}

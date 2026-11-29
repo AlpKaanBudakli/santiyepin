@@ -222,7 +222,7 @@ async function fileOwner(f: FileRow, uid: string): Promise<string | null> {
     const s = await db.sheets.get(f.id)
     return s ? ownerOf('sheets', s as AnyRow, uid) : null
   }
-  const pin = await db.pins.filter((p) => p.photo_ids.includes(f.id)).first()
+  const pin = await db.pins.filter((p) => p.photo_ids.includes(f.id) || (p.close_photo_ids ?? []).includes(f.id)).first()
   return pin ? ownerOf('pins', pin as AnyRow, uid) : null
 }
 
