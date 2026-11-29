@@ -20,7 +20,7 @@ create table if not exists public.markups (
   owner_id    uuid not null default auth.uid() references public.profiles (id) on delete cascade,
   sheet_id    uuid not null references public.sheets (id) on delete cascade,
   layer_id    uuid not null references public.markup_layers (id) on delete cascade,
-  kind        text not null check (kind in ('pen','line','arrow','rect','ellipse','text')),
+  kind        text not null,
   pts         jsonb not null,
   color       text not null,
   width       numeric not null default 3,
@@ -31,6 +31,8 @@ create table if not exists public.markups (
   deleted_at  timestamptz
 );
 create index if not exists markups_sheet_idx on public.markups (sheet_id);
+alter table public.markups drop constraint if exists markups_kind_check;
+alter table public.markups add constraint markups_kind_check check (kind in ('pen','line','arrow','rect','ellipse','text','cloud','area','stamp'));
 create index if not exists markups_updated_idx on public.markups (owner_id, updated_at);
 create index if not exists markup_layers_updated_idx on public.markup_layers (owner_id, updated_at);
 

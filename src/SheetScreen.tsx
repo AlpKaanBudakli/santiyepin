@@ -1,7 +1,9 @@
 import type React from 'react'
 import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { MARK_COLORS, addMarkLayer, addMarkup, addPin, alive, db, deleteMarkLayer, patch, softDelete, type MarkKind, type MarkLayer } from './db'
+import { MARK_COLORS, addMarkLayer, addMarkup, addPin, alive, db, deleteMarkLayer, patch, softDelete, type MarkKind, type MarkLayer, type Markup } from './db'
+import { STAMPS } from './shapes'
+import { buildPlanPdf, shareOrDownload } from './Report'
 import { Viewer, type DrawTool, type PdfLayer, type ViewerHandle } from './Viewer'
 import { PinSheet } from './PinSheet'
 import { FilterBar, applyFilter, type PinFilter } from './filters'
@@ -17,12 +19,16 @@ interface Vis {
 }
 
 const TOOLS: { k: DrawTool['kind']; label: string; icon: React.ReactNode }[] = [
+  { k: 'select', label: 'Seç', icon: <path d="M5 3l12 8-5 1 3 7-3 1-3-7-4 4z" /> },
   { k: 'pen', label: 'Kalem', icon: <path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3" /> },
   { k: 'line', label: 'Çizgi', icon: <path d="M5 19L19 5" /> },
   { k: 'arrow', label: 'Ok', icon: <path d="M5 19L19 5M10 5h9v9" /> },
   { k: 'rect', label: 'Kutu', icon: <rect x="4" y="6" width="16" height="12" rx="1" /> },
+  { k: 'cloud', label: 'Bulut', icon: <path d="M5 9a2 2 0 014-2 2 2 0 014 0 2 2 0 014 0 2 2 0 012 3 2 2 0 01-2 3 2 2 0 01-4 1 2 2 0 01-4 0 2 2 0 01-4-1 2 2 0 01-1-3 2 2 0 011-1z" /> },
   { k: 'ellipse', label: 'Daire', icon: <ellipse cx="12" cy="12" rx="8" ry="6" /> },
+  { k: 'area', label: 'Alan', icon: <path d="M4 16l4-10 8 2 4 9-9 3z" fill="currentColor" fillOpacity=".25" /> },
   { k: 'text', label: 'Metin', icon: <path d="M5 6h14M12 6v13M9 19h6" /> },
+  { k: 'stamp', label: 'Damga', icon: <path d="M9 4h6v6l3 3v3H6v-3l3-3zM5 20h14" /> },
   { k: 'eraser', label: 'Silgi', icon: <path d="M8 20h12M5 15l8-8 6 6-5 5H9z" /> },
 ]
 
@@ -42,13 +48,42 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
   const [drawing, setDrawing] = useState(false)
   const [tool, setTool] = useState<DrawTool>(() => loadPref<DrawTool>('tool', { kind: 'pen', color: MARK_COLORS[0], width: 3 }))
   const [activeLayer, setActiveLayer] = useState<string | null>(null)
-  const undo = useRef<string[]>([])
+  type Act = { t: 'create'; id: string } | { t: 'update'; id: string; before: Partial<Markup> } | { t: 'delete'; id: string }
+  const undo = useRef<Act[]>([])
+  const [undoN, setUndoN] = useState(0)
+  const pushUndo = (a: Act) => {
+    undo.current.push(a)
+    if (undo.current.length > 50) undo.current.shift()
+    setUndoN(undo.current.length)
+  }
+  const [selMark, setSelMark] = useState<string | null>(null)
+  const [sharing, setSharing] = useState(false)
   const viewer = useRef<ViewerHandle>(null)
   const sync = useSync()
 
   const setFilter = (f: PinFilter) => (setFilterState(f), savePref('planFilter', f))
   const setVis = (v: Vis) => (setVisState(v), savePref('vis:' + sheetId, v))
-  const pickTool = (t: DrawTool) => (setTool(t), savePref('tool', t))
+  const pickTool = (t: DrawTool) => {
+    if (t.kind !== 'select') setSelMark(null)
+    setTool(t)
+    savePref('tool', t)
+  }
+  const editMark = async (id: string, changes: Partial<Markup>) => {
+    const cur = markups.find((m) => m.id === id)
+    if (!cur) return
+    const before: Partial<Markup> = {}
+    for (const k of Object.keys(changes) as (keyof Markup)[]) (before as Record<string, unknown>)[k] = cur[k]
+    pushUndo({ t: 'update', id, before })
+    await patch<Markup>('markups', id, changes)
+  }
+  const doUndo = async () => {
+    const a = undo.current.pop()
+    setUndoN(undo.current.length)
+    if (!a) return
+    if (a.t === 'create') await softDelete('markups', a.id)
+    else if (a.t === 'delete') await patch<Markup>('markups', a.id, { deleted_at: null })
+    else await patch<Markup>('markups', a.id, a.before)
+  }
 
   if (sheet === undefined) return <div className="center-msg">Yükleniyor…</div>
   if (!sheet || sheet.deleted_at) return <div className="center-msg">Pafta bulunamadı.</div>
@@ -94,11 +129,34 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
             {!sheet.is_current ? ' (eski revizyon)' : ''}
           </small>
         </div>
+        <button
+          className="icon-btn share-btn"
+          disabled={sharing}
+          aria-label="Planı PDF olarak paylaş"
+          data-testid="share-plan"
+          onClick={async () => {
+            setSharing(true)
+            try {
+              const f = await buildPlanPdf(sheet, `${unit?.name ?? ''} · ${sheet.code}`, applyFilter(pins, filter))
+              await shareOrDownload(f)
+            } catch (e) {
+              alert((e as Error).message)
+            } finally {
+              setSharing(false)
+            }
+          }}
+        >
+          {sharing ? '…' : (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6" />
+            </svg>
+          )}
+        </button>
         <button className="layers-btn" onClick={() => setPanel(true)} aria-label="Katmanlar" data-testid="layers-btn">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5" />
           </svg>
-          Katmanlar
+          <span className="wide-only">Katmanlar</span>
         </button>
         <SyncBadge />
       </header>
@@ -132,15 +190,34 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
           onPinTap={(id) => !drawing && setSelId(id)}
           onMarkDone={async (m) => {
             if (!active) return
-            const row = await addMarkup({ sheet_id: sheet.id, layer_id: active.id, kind: m.kind as MarkKind, pts: m.pts, color: tool.color, width: tool.width, text: m.text ?? null, size: m.size ?? null })
-            undo.current.push(row.id)
+            const stamp = m.kind === 'stamp' ? STAMPS.find((x) => x.text === m.text) : null
+            const row = await addMarkup({ sheet_id: sheet.id, layer_id: active.id, kind: m.kind as MarkKind, pts: m.pts, color: stamp?.color ?? tool.color, width: tool.width, text: m.text ?? null, size: m.size ?? null })
+            pushUndo({ t: 'create', id: row.id })
           }}
-          onErase={(id) => void softDelete('markups', id)}
+          onErase={(id) => {
+            pushUndo({ t: 'delete', id })
+            void softDelete('markups', id)
+          }}
+          selectedMarkId={selMark}
+          onSelectMark={setSelMark}
+          onMoveMark={(id, pts) => void editMark(id, { pts })}
         />
         {addMode && <div className="hint">Eksiğin yerine dokun</div>}
         {drawing && (
           <div className="hint">
-            {tool.kind === 'eraser' ? 'Silmek için çizime dokun' : tool.kind === 'text' ? 'Yazının yerine dokun' : 'Tek parmakla çiz · iki parmakla kaydır/yakınlaş'}
+            {tool.kind === 'eraser'
+              ? 'Silmek için çizime dokun'
+              : tool.kind === 'select'
+                ? selMark
+                  ? 'Taşımak için sürükle · alttan düzenle'
+                  : 'Düzenlemek için bir çizime dokun'
+                : tool.kind === 'text'
+                  ? 'Yazının yerine dokun'
+                  : tool.kind === 'stamp'
+                    ? 'Damganın yerine dokun'
+                    : tool.kind === 'area'
+                      ? 'Alanın çevresini parmakla çiz'
+                      : 'Tek parmakla çiz · iki parmakla kaydır/yakınlaş'}
           </div>
         )}
       </div>
@@ -157,30 +234,80 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
               </button>
             ))}
           </div>
-          <div className="draw-opts">
-            {MARK_COLORS.map((c) => (
-              <button key={c} className={`swatch${tool.color === c ? ' on' : ''}`} style={{ background: c }} onClick={() => pickTool({ ...tool, color: c })} aria-label={`Renk ${c}`} />
-            ))}
-            <button className="chip" onClick={() => pickTool({ ...tool, width: tool.width >= 5 ? 3 : 6 })}>
-              {tool.width >= 5 ? 'Kalın' : 'İnce'}
-            </button>
-          </div>
+          {tool.kind === 'select' && selMark ? (
+            (() => {
+              const m = markups.find((x) => x.id === selMark)
+              if (!m) return null
+              return (
+                <div className="draw-opts sel-bar" data-testid="sel-bar">
+                  {MARK_COLORS.map((c) => (
+                    <button key={c} className={`swatch${m.color === c ? ' on' : ''}`} style={{ background: c }} onClick={() => void editMark(m.id, { color: c })} aria-label={`Rengi ${c} yap`} />
+                  ))}
+                  {layers.length > 1 && (
+                    <select className="chip chip-select" value={m.layer_id} onChange={(e) => void editMark(m.id, { layer_id: e.target.value })} aria-label="Katmana taşı">
+                      {layers.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {(m.kind === 'text' || m.kind === 'stamp') && (
+                    <button
+                      className="chip"
+                      onClick={() => {
+                        const t = prompt('Metin?', m.text ?? '')?.trim()
+                        if (t) void editMark(m.id, { text: t })
+                      }}
+                    >
+                      Metni düzenle
+                    </button>
+                  )}
+                  {m.kind !== 'text' && m.kind !== 'stamp' && (
+                    <button className="chip" onClick={() => void editMark(m.id, { width: m.width >= 5 ? 3 : 6 })}>
+                      {m.width >= 5 ? 'İnce yap' : 'Kalın yap'}
+                    </button>
+                  )}
+                  <button
+                    className="chip warn"
+                    onClick={() => {
+                      pushUndo({ t: 'delete', id: m.id })
+                      void softDelete('markups', m.id)
+                      setSelMark(null)
+                    }}
+                    data-testid="sel-delete"
+                  >
+                    Sil
+                  </button>
+                </div>
+              )
+            })()
+          ) : tool.kind === 'stamp' ? (
+            <div className="draw-opts">
+              {STAMPS.map((st) => (
+                <button key={st.text} className={`stamp-chip${tool.stamp === st.text || (!tool.stamp && st === STAMPS[0]) ? ' on' : ''}`} style={{ color: st.color, borderColor: st.color }} onClick={() => pickTool({ ...tool, stamp: st.text })}>
+                  {st.text}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="draw-opts">
+              {MARK_COLORS.map((c) => (
+                <button key={c} className={`swatch${tool.color === c ? ' on' : ''}`} style={{ background: c }} onClick={() => pickTool({ ...tool, color: c })} aria-label={`Renk ${c}`} />
+              ))}
+              <button className="chip" onClick={() => pickTool({ ...tool, width: tool.width >= 5 ? 3 : 6 })}>
+                {tool.width >= 5 ? 'Kalın' : 'İnce'}
+              </button>
+            </div>
+          )}
           <div className="draw-opts">
             <button className="chip layer-chip" onClick={() => setPanel(true)}>
               <span className="dot" style={{ background: active?.color ?? '#999' }} /> {active?.name ?? 'Katman seç'} ▾
             </button>
-            <button
-              className="chip"
-              disabled={!undo.current.length}
-              onClick={async () => {
-                const id = undo.current.pop()
-                if (id) await softDelete('markups', id)
-              }}
-              data-testid="undo"
-            >
+            <button className="chip" disabled={!undoN} onClick={() => void doUndo()} data-testid="undo">
               ↶ Geri al
             </button>
-            <button className="btn primary small grow" onClick={() => setDrawing(false)} data-testid="draw-done">
+            <button className="btn primary small grow" onClick={() => (setDrawing(false), setSelMark(null))} data-testid="draw-done">
               Bitti
             </button>
           </div>

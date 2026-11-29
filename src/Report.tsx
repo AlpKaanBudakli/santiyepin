@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { alive, db, isOverdue, type Pin, type Sheet } from './db'
-import type { AllData } from './data'
+import { alive, db, isOverdue, type Markup, type Pin, type Sheet } from './db'
+import { drawOnCanvas } from './shapes'
+import { loadPref, type AllData } from './data'
 import { applyFilter, filterLabel, type PinFilter } from './filters'
 import { openPdfBlob } from './pdf'
 import { fetchPhoto, fetchSheetFile } from './sync'
@@ -104,7 +105,15 @@ async function photoBlob(id: string, owner: string) {
   return f?.blob
 }
 
-async function planImage(sheet: Sheet, maxW: number, maxH: number) {
+export interface PlanOpts {
+  pdfVis?: Record<string, boolean>
+  markups?: Markup[]
+  pins?: Pin[]
+  pinR?: number
+}
+
+/** Paftayı (açık CAD katmanlarıyla) tuvale çizer; üstüne görünür çizimleri ve pimleri ekler. */
+export async function renderPlan(sheet: Sheet, maxW: number, maxH: number, o: PlanOpts = {}) {
   let blob = (await db.files.get(sheet.id))?.blob ?? null
   if (!blob) blob = await fetchSheetFile(sheet).catch(() => null)
   if (!blob) return null
@@ -117,11 +126,65 @@ async function planImage(sheet: Sheet, maxW: number, maxH: number) {
     const cv = document.createElement('canvas')
     cv.width = Math.round(vp.width)
     cv.height = Math.round(vp.height)
-    await page.render({ canvasContext: cv.getContext('2d')!, viewport: vp, background: '#ffffff' }).promise
+    let occ = null
+    try {
+      occ = await doc.getOptionalContentConfig()
+      if (o.pdfVis) for (const [id, v] of Object.entries(o.pdfVis)) occ.setVisibility(id, v)
+    } catch {
+      occ = null
+    }
+    const c = cv.getContext('2d')!
+    await page.render({ canvasContext: c, viewport: vp, background: '#ffffff', ...(occ ? { optionalContentConfigPromise: Promise.resolve(occ) } : {}) }).promise
+    for (const m of o.markups ?? []) drawOnCanvas(c, m, cv.width, cv.height, cv.width / 700)
+    for (const p of o.pins ?? []) badge(c, p.x * cv.width, p.y * cv.height, o.pinR ?? Math.max(14, cv.width / 85), p.status, String(p.pin_no))
     return cv
   } finally {
     void doc.destroy()
   }
+}
+
+/** Paftanın cihazda kayıtlı görünürlük ayarına göre görünen çizimleri ve CAD ayarını getirir. */
+export async function sheetVisibility(sheetId: string) {
+  const vis = loadPref<{ pins: boolean; layers: Record<string, boolean>; pdf: Record<string, boolean> }>('vis:' + sheetId, { pins: true, layers: {}, pdf: {} })
+  const layers = (await db.mlayers.where('sheet_id').equals(sheetId).filter(alive).toArray()).filter((l) => vis.layers[l.id] !== false)
+  const ids = new Set(layers.map((l) => l.id))
+  const markups = (await db.markups.where('sheet_id').equals(sheetId).filter(alive).toArray()).filter((m) => ids.has(m.layer_id))
+  return { vis, markups }
+}
+
+/** Tek paftayı, ekranda göründüğü gibi (açık katmanlar, çizimler, pimler) tek sayfalık PDF yapar. */
+export async function buildPlanPdf(sheet: Sheet, title: string, pins: Pin[]): Promise<File> {
+  const { vis, markups } = await sheetVisibility(sheet.id)
+  const plan = await renderPlan(sheet, 2400, 1700, { pdfVis: vis.pdf, markups, pins: vis.pins ? pins : [] })
+  if (!plan) throw new Error('Pafta dosyası bu cihazda yok; internete bağlanıp tekrar dene.')
+  const head = 90
+  const cv = document.createElement('canvas')
+  cv.width = plan.width + 60
+  cv.height = plan.height + head + 50
+  const c = cv.getContext('2d')!
+  c.fillStyle = '#fff'
+  c.fillRect(0, 0, cv.width, cv.height)
+  c.fillStyle = '#1f2a37'
+  c.font = `700 40px ${FONT}`
+  c.textBaseline = 'top'
+  c.fillText(title, 30, 26)
+  c.font = `400 24px ${FONT}`
+  c.fillStyle = '#4b5563'
+  const now = new Date()
+  c.textAlign = 'right'
+  c.fillText(`rev ${sheet.revision} · ${now.toLocaleDateString('tr')} · ŞantiyePin`, cv.width - 30, 36)
+  c.textAlign = 'left'
+  c.drawImage(plan, 30, head)
+  c.strokeStyle = '#d6cfbd'
+  c.lineWidth = 2
+  c.strokeRect(30, head, plan.width, plan.height)
+  const { jsPDF } = await import('jspdf')
+  const w = cv.width * 0.5
+  const h = cv.height * 0.5
+  const pdf = new jsPDF({ unit: 'pt', format: [w, h], orientation: w > h ? 'landscape' : 'portrait', compress: true })
+  pdf.addImage(cv.toDataURL('image/jpeg', 0.88), 'JPEG', 0, 0, w, h)
+  const safe = title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60)
+  return new File([pdf.output('blob')], `pafta-${safe}-${now.toISOString().slice(0, 10)}.pdf`, { type: 'application/pdf' })
 }
 
 export async function buildReport(data: AllData, rootId: string, filter: PinFilter, title: string, onStep: (s: string) => void): Promise<File> {
@@ -204,7 +267,8 @@ export async function buildReport(data: AllData, rootId: string, filter: PinFilt
     const maxPlanH = Math.min(900, H - M - 30 - r.y)
     let plan: HTMLCanvasElement | null = null
     try {
-      plan = await planImage(sheet, W - 2 * M, Math.max(300, maxPlanH))
+      const { vis, markups } = await sheetVisibility(sheet.id)
+      plan = await renderPlan(sheet, W - 2 * M, Math.max(300, maxPlanH), { pdfVis: vis.pdf, markups })
     } catch {
       plan = null
     }

@@ -339,3 +339,10 @@ button.stat { font: inherit; color: inherit; cursor: pointer; }
 .grant { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
 .grant:first-of-type { border-top: 0; }
 .grant select { width: auto; }
+.stamp-chip { border: 2px solid; background: #fff; border-radius: 8px; padding: 6px 10px; font: inherit; font-weight: 800; font-size: .85rem; white-space: nowrap; cursor: pointer; }
+.stamp-chip.on { box-shadow: 0 0 0 3px var(--ink); }
+.sel-bar { background: #eef2ff; border-radius: 10px; padding: 4px 6px; }
+.share-btn { color: #fff; }
+.tool { flex: 1 0 46px; }
+@media (max-width: 430px) { .wide-only { display: none; } .layers-btn { padding: 8px; } }
+.sheet-screen .top-title small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

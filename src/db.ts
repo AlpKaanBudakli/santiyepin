@@ -82,7 +82,7 @@ export interface Setting {
   key: string
   value: unknown
 }
-export type MarkKind = 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'text'
+export type MarkKind = 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'text' | 'cloud' | 'area' | 'stamp'
 /** Pafta üzerindeki çizim katmanı */
 export interface MarkLayer extends Base {
   sheet_id: string
