@@ -102,7 +102,10 @@ export function Home() {
             {waiting > 0 && <div className="notice">{waiting} test maddesi onay bekliyor</div>}
             <div className="quick">
               <a className="btn" href={`#/e/${project.id}/acik`}>
-                Tüm eksikler · rapor
+                Eksikler · rapor
+              </a>
+              <a className="btn" href={`#/x/${project.id}`} data-testid="table-link">
+                Genel tablo
               </a>
               <a className="btn" href="#/t" data-testid="subs-link">
                 Taşeronlar

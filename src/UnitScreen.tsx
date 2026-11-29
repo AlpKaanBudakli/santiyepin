@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { TablePanel, makeAggregator, progressOf } from './Table'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { loadPref, pushRecent, savePref, useAll } from './data'
 import { Tree } from './Tree'
@@ -15,7 +16,6 @@ import {
   patch,
   setCheckStatus,
   softDelete,
-  unitStats,
   type AnswerType,
   type Check,
   type LogRow,
@@ -389,12 +389,13 @@ function Logs({ unit }: { unit: Unit }) {
   )
 }
 
-type Tab = 'plan' | 'eksik' | 'test' | 'kayit' | 'alt'
+type Tab = 'plan' | 'eksik' | 'test' | 'kayit' | 'alt' | 'tablo'
 
 export function UnitScreen({ unitId }: { unitId: string }) {
   const unit = useLiveQuery(async () => (await db.units.get(unitId)) ?? null, [unitId])
   const data = useAll()
-  const stats = useLiveQuery(() => unitStats(unitId), [unitId])
+  const [tblGroup, setTblGroup] = useState<'genel' | 'test' | 'kayit' | undefined>(undefined)
+  const agg = useMemo(() => (data ? makeAggregator(data) : null), [data])
   const [tab, setTabState] = useState<Tab>(() => loadPref<Tab>('tab', 'plan'))
   const setTab = (t: Tab) => {
     setTabState(t)
@@ -418,6 +419,7 @@ export function UnitScreen({ unitId }: { unitId: string }) {
     ['test', 'Testler'],
     ['kayit', 'Kayıtlar'],
     ['alt', `Alt katmanlar${kids.length ? ` (${kids.length})` : ''}`],
+    ['tablo', 'Tablo'],
   ]
   return (
     <div className="page">
@@ -432,25 +434,36 @@ export function UnitScreen({ unitId }: { unitId: string }) {
         <SyncBadge />
       </header>
       <main>
-        <div className="stats" data-testid="stats">
-          <div className="stat">
-            <b>{stats?.progress == null ? '—' : `%${stats.progress}`}</b>
-            <small>İlerleme</small>
-          </div>
-          <div className="stat">
-            <b>{stats && stats.checksTotal ? `${stats.checksDone}/${stats.checksTotal}` : '—'}</b>
-            <small>Test onayı</small>
-          </div>
-          <div className="stat">
-            <b>
-              <span className="dot st-kirmizi" /> {t.red} <span className="dot st-sari" /> {t.yellow} <span className="dot st-yesil" /> {t.green}
-            </b>
-            <small>Eksikler</small>
-          </div>
-        </div>
+        {(() => {
+          const A = agg!(unit.id)
+          const pr = progressOf(A)
+          const toTable = (g: 'genel' | 'test' | 'kayit') => {
+            setTblGroup(g)
+            setTab('tablo')
+          }
+          return (
+            <div className="stats" data-testid="stats">
+              <button className="stat" onClick={() => toTable('kayit')} aria-label="İlerleme tablosunu aç">
+                <b>{pr == null ? '—' : `%${pr}`}</b>
+                <small>İlerleme ›</small>
+              </button>
+              <button className="stat" onClick={() => toTable('test')} aria-label="Test tablosunu aç">
+                <b>{A.tTotal ? `${A.tDone}/${A.tTotal}` : '—'}</b>
+                <small>Test onayı ›</small>
+              </button>
+              <button className="stat" onClick={() => setTab('eksik')} aria-label="Eksikleri aç">
+                <b>
+                  <span className="dot st-kirmizi" /> {t.red} <span className="dot st-sari" /> {t.yellow} <span className="dot st-yesil" /> {t.green}
+                </b>
+                <small>Eksikler ›</small>
+              </button>
+            </div>
+          )
+        })()}
+        {kids.length > 0 && <p className="muted small-text stats-note">Sayılar bu katman ve altındaki {data.descendants(unit.id).size - 1} katmanın toplamıdır.</p>}
         <nav className="tabs" role="tablist">
           {TABS.map(([k, l]) => (
-            <button key={k} role="tab" aria-selected={tab === k} className={`tab${tab === k ? ' on' : ''}`} onClick={() => setTab(k)} data-testid={`tab-${k}`}>
+            <button key={k} role="tab" aria-selected={tab === k} className={`tab${tab === k ? ' on' : ''}`} onClick={() => (setTblGroup(undefined), setTab(k))} data-testid={`tab-${k}`}>
               {l}
             </button>
           ))}
@@ -459,6 +472,7 @@ export function UnitScreen({ unitId }: { unitId: string }) {
         {tab === 'eksik' && <PinPanel data={data} rootId={unit.id} title={data.byId.get(data.rootOf(unit.id))?.name ?? ''} />}
         {tab === 'test' && <Checks unit={unit} />}
         {tab === 'kayit' && <Logs unit={unit} />}
+        {tab === 'tablo' && <TablePanel key={tblGroup ?? 'x'} data={data} rootId={unit.id} initialGroup={tblGroup} />}
         {tab === 'alt' && <Tree data={data} rootId={unit.id} rootLabel={`${unit.name} içine katman ekle`} />}
       </main>
     </div>

@@ -3,6 +3,7 @@ import { UnitScreen } from './UnitScreen'
 import { Home } from './Home'
 import { PinListScreen } from './PinList'
 import { SubsScreen } from './Subs'
+import { TableScreen } from './Table'
 import { SheetScreen } from './SheetScreen'
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { err: Error | null }> {
@@ -37,9 +38,12 @@ type Route =
   | { name: 'sheet'; id: string; pin: string | null }
   | { name: 'list'; id: string; filter: string; sub: string | null }
   | { name: 'subs' }
+  | { name: 'table'; id: string }
 
 function parse(hash: string): Route {
   if (/^#\/t\b/.test(hash)) return { name: 'subs' }
+  const x = hash.match(/^#\/x\/([\w-]+)/)
+  if (x) return { name: 'table', id: x[1] }
   const m = hash.match(/^#\/(u|s|e)\/([\w-]+)(?:\/([\w-]+))?(?:\/([\w-]+))?/)
   if (m?.[1] === 's') return { name: 'sheet', id: m[2], pin: m[3] ?? null }
   if (m?.[1] === 'u') return { name: 'unit', id: m[2] }
@@ -62,6 +66,8 @@ export function App() {
         <UnitScreen unitId={route.id} />
       ) : route.name === 'list' ? (
         <PinListScreen projectId={route.id} filter={route.filter} sub={route.sub} />
+      ) : route.name === 'table' ? (
+        <TableScreen rootId={route.id} />
       ) : route.name === 'subs' ? (
         <SubsScreen />
       ) : (

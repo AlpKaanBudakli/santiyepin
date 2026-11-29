@@ -250,3 +250,31 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; }
 .chip-select { appearance: none; -webkit-appearance: none; width: auto; max-width: 170px; padding: 6px 26px 6px 12px; border-radius: 999px; font-size: .88rem; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%236b7280'/%3E%3C/svg%3E") no-repeat right 10px center; flex: 0 0 auto; }
 .chip-select.on { background-color: var(--ink); color: #fff; }
 .edit-box { padding: 10px 0; border-top: 1px solid var(--line); }
+
+/* ---------- Tablo ---------- */
+.quick { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+button.stat { font: inherit; color: inherit; cursor: pointer; }
+.stats-note { margin: -6px 4px 10px; }
+.chip-sep { width: 1px; background: var(--line); flex: 0 0 auto; margin: 4px 2px; }
+.tbl-tools { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.tbl-tools input { flex: 1; min-width: 0; }
+.tbl-tools .btn { flex: 0 0 auto; }
+.tbl-wrap { overflow: auto; max-height: 70dvh; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.tbl { border-collapse: separate; border-spacing: 0; font-size: .86rem; min-width: 100%; }
+.tbl th, .tbl td { padding: 8px 10px; border-bottom: 1px solid var(--line); border-right: 1px solid #efe9da; white-space: nowrap; text-align: center; }
+.tbl th { position: sticky; top: 0; background: #ece6d6; z-index: 2; font-weight: 600; cursor: pointer; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.tbl .sticky { position: sticky; left: 0; background: var(--card); z-index: 1; text-align: left; max-width: 190px; overflow: hidden; text-overflow: ellipsis; box-shadow: 1px 0 0 var(--line); }
+.tbl th.sticky { z-index: 3; background: #ece6d6; }
+.tbl td.sticky a { font-weight: 600; }
+.tbl-path { display: block; font-size: .72rem; }
+.tbl tr.tot td { background: #fff4e5; font-weight: 700; }
+.tbl tr.tot td.sticky { background: #fff4e5; }
+.tbl tr.clickable:hover td { background: #faf6ec; }
+.c-ok { color: #1d6b30; background: #e7f4ea; font-weight: 600; }
+.c-prog { color: #7a5500; background: #fdf3d8; font-weight: 600; }
+.c-wait { color: #4b5563; background: #f1efe9; }
+.c-red { color: #b42318; font-weight: 700; }
+.c-num { font-variant-numeric: tabular-nums; }
+@media (min-width: 900px) { .page.wide main { max-width: 1200px; } }
+.tbl th { white-space: normal; min-width: 88px; max-width: 140px; line-height: 1.2; font-size: .78rem; vertical-align: bottom; }
+.tbl th.sticky { min-width: 120px; }

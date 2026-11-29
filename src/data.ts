@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { alive, db, isOverdue, type Check, type Pin, type Sheet, type Sub, type Unit } from './db'
+import { alive, db, isOverdue, type Check, type LogRow, type Pin, type Sheet, type Sub, type Unit } from './db'
 import { trCompare } from './util'
 
 export interface Tally {
@@ -23,9 +23,11 @@ export interface AllData {
   subs: Map<string, Sub>
   /** Bu katman ve altındaki termini geçmiş, bitmemiş eksik sayısı */
   overdue: (id: string) => number
+  checks: Check[]
+  logs: LogRow[]
 }
 
-function build(units: Unit[], sheets: Sheet[], pins: Pin[], checks: Check[], subs: Sub[]): AllData {
+function build(units: Unit[], sheets: Sheet[], pins: Pin[], checks: Check[], subs: Sub[], logs: LogRow[]): AllData {
   const byId = new Map(units.map((u) => [u.id, u]))
   const kidsMap = new Map<string, Unit[]>()
   for (const u of units) {
@@ -123,20 +125,23 @@ function build(units: Unit[], sheets: Sheet[], pins: Pin[], checks: Check[], sub
     pinUnit,
     subs: new Map(subs.map((x) => [x.id, x])),
     overdue,
+    checks: checks.filter((c) => byId.has(c.unit_id)),
+    logs: logs.filter((l) => !l.unit_id || byId.has(l.unit_id)),
   }
 }
 
 /** Bütün yapı, pafta, pim ve test bilgisini tek seferde okur; toplamlar alt katmanlardan yukarı toplanır. */
 export function useAll(): AllData | undefined {
   return useLiveQuery(async () => {
-    const [units, sheets, pins, checks, subs] = await Promise.all([
+    const [units, sheets, pins, checks, subs, logs] = await Promise.all([
       db.units.filter(alive).toArray(),
       db.sheets.filter(alive).toArray(),
       db.pins.filter(alive).toArray(),
       db.checks.filter(alive).toArray(),
       db.subs.filter(alive).toArray(),
+      db.logs.filter(alive).toArray(),
     ])
-    return build(units, sheets, pins, checks, subs)
+    return build(units, sheets, pins, checks, subs, logs)
   }, [])
 }
 
