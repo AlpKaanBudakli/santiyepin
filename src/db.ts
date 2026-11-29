@@ -560,3 +560,14 @@ export async function addMarkup(m: Omit<Markup, keyof Base>): Promise<Markup> {
   await mark('markups', row.id)
   return row
 }
+
+/* ---------- Kullanıcı ayarları (bulutla eşitlenir) ---------- */
+
+export async function getSetting<T>(key: string, fallback: T): Promise<T> {
+  const r = await db.settings.get(key)
+  return r && r.value !== undefined && r.value !== null ? (r.value as T) : fallback
+}
+export async function saveSetting(key: string, value: unknown) {
+  await db.settings.put({ key, value })
+  await mark('settings', key)
+}

@@ -660,7 +660,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
   }
 
   const onDoubleClick = (e: React.MouseEvent) => {
-    if (!m.current.ready) return
+    if (!m.current.ready || propsRef.current.tool) return
     const r = wrap.current!.getBoundingClientRect()
     zoomAt(2.5, e.clientX - r.left, e.clientY - r.top)
   }
