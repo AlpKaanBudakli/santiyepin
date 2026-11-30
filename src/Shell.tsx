@@ -458,6 +458,7 @@ export function MoreScreen() {
             title="Yedek indir"
             sub={device ? `Tüm verilerin kopyası · bu cihazda ${device} kullanılıyor` : 'Tüm verilerin kopyası (JSON)'}
           />
+          <Item href="#/cop" icon="trash" title="Çöp kutusu" sub="Son 30 günde silinenleri geri al" testid="trash-link" />
           {checks !== undefined && <p className="muted small-text foot-note">Test şablonunu bir bölümün Testler sekmesinden düzenleyebilirsin; şablon bütün projelerde kullanılır.</p>}
         </section>
         {s.session && (
@@ -527,7 +528,7 @@ export type { SyncState }
 
 /* ---------- Masaüstü: sol kenar menü ---------- */
 
-export type SideKey = 'ozet' | 'is' | 'hesap' | 'yapi' | 'eksik' | 'dosya' | 'taseron' | 'tablo' | 'paylasim' | 'daha'
+export type SideKey = 'ozet' | 'is' | 'hesap' | 'yapi' | 'eksik' | 'dosya' | 'taseron' | 'tablo' | 'paylasim' | 'daha' | 'cop'
 
 export function SideNav({ active }: { active: SideKey | null }) {
   const data = useAll()
@@ -554,6 +555,7 @@ export function SideNav({ active }: { active: SideKey | null }) {
     { k: 'tablo', label: 'Genel tablo', icon: 'table', href: pid ? `#/x/${pid}` : '#/', need: true },
     { k: 'hesap', label: 'Hesap makinesi', icon: 'calc', href: '#/hesap' },
     { k: 'paylasim', label: 'Paylaşım ve erişim', icon: 'share', href: '#/paylasim', badge: s.incoming },
+    { k: 'cop', label: 'Çöp kutusu', icon: 'trash', href: '#/cop' },
   ]
   return (
     <aside className="side-nav" aria-label="Kenar menü" data-testid="side-nav">

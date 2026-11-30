@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BottomSheet } from './Files'
 import { Typeahead, type VocabKind } from './Suggest'
+import { restoreDeleted } from './db'
 
 /*
  * Tarayıcının prompt() kutusu yerine uygulamanın kendi kısa soru paneli.
@@ -19,6 +20,18 @@ interface Req {
 }
 
 let show: ((r: Req) => void) | null = null
+let toastFn: ((t: Toast) => void) | null = null
+
+interface Toast {
+  text: string
+  at: string
+  id: number
+}
+
+/** Silmeden sonra kısa bildirim: "Geri al" ile aynı anda silinen her şey geri gelir */
+export function undoToast(text: string, at: string) {
+  toastFn?.({ text, at, id: Date.now() })
+}
 
 /** Kısa bir yazı sorar; vazgeçilirse null döner. */
 export function askText(o: Omit<Req, 'resolve'>): Promise<string | null> {
@@ -37,14 +50,41 @@ export async function askConfirm(o: { title: string; message: string; ok?: strin
 
 export function AskHost() {
   const [req, setReq] = useState<Req | null>(null)
+  const [toast, setToast] = useState<Toast | null>(null)
   useEffect(() => {
     show = (r) => setReq(r)
+    toastFn = (t) => setToast(t)
     return () => {
       show = null
+      toastFn = null
     }
   }, [])
-  if (!req) return null
-  return <AskSheet key={req.title + (req.initial ?? '')} req={req} done={() => setReq(null)} />
+  useEffect(() => {
+    if (!toast) return
+    const t = window.setTimeout(() => setToast(null), 8000)
+    return () => window.clearTimeout(t)
+  }, [toast])
+  return (
+    <>
+      {req && <AskSheet key={req.title + (req.initial ?? '')} req={req} done={() => setReq(null)} />}
+      {toast && (
+        <div className="toast undo-toast" role="status" data-testid="undo-toast">
+          <span className="grow">{toast.text}</span>
+          <button
+            onClick={async () => {
+              const at = toast.at
+              setToast(null)
+              await restoreDeleted(at)
+            }}
+            className="link-btn"
+            data-testid="undo-restore"
+          >
+            Geri al
+          </button>
+        </div>
+      )}
+    </>
+  )
 }
 
 function AskSheet({ req, done }: { req: Req; done: () => void }) {

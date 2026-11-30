@@ -33,7 +33,7 @@ import { BottomSheet } from './Files'
 import { AlignScreen, carried, previousRevision, sizeChanged } from './Align'
 import { fmtSize, trCompare } from './util'
 import { SyncBadge } from './Account'
-import { askText } from './Ask'
+import { askText, askConfirm, undoToast } from './Ask'
 import { Typeahead } from './Suggest'
 
 const CHECK_LABEL: Record<CheckStatus, string> = { beklemede: 'Beklemede', devam: 'Devam Ediyor', onaylandi: 'Onaylandı' }
@@ -205,7 +205,8 @@ function Sheets({ unit }: { unit: Unit }) {
                     className="danger-text"
                     onClick={async () => {
                       setMenu(null)
-                      if (confirm(`“${s.code}” (rev ${s.revision}) ve üzerindeki eksikler silinsin mi?`)) await deleteSheet(s.id)
+                      if (await askConfirm({ title: `“${s.code}” silinsin mi?`, message: `Rev ${s.revision} ve üzerindeki eksikler silinir. Çöp kutusundan geri alınabilir.`, ok: 'Sil', danger: true }))
+                        undoToast(`“${s.code}” silindi`, await deleteSheet(s.id))
                     }}
                   >
                     Sil
@@ -376,7 +377,7 @@ function CheckRow({ c, open, toggle }: { c: Check; open: boolean; toggle: () => 
           </label>
           <button
             className="btn danger small"
-            onClick={() => confirm('Madde silinsin mi?') && void softDelete('checks', c.id)}
+            onClick={async () => undoToast(`“${c.title}” silindi`, await softDelete('checks', c.id))}
           >
             Maddeyi sil
           </button>
@@ -665,10 +666,8 @@ function LogEdit({ log, folders, onDone }: { log: LogRow; folders: string[]; onD
         <button
           className="btn danger"
           onClick={async () => {
-            if (confirm('Kayıt silinsin mi?')) {
-              await softDelete('logs', log.id)
-              onDone()
-            }
+            undoToast(`“${log.title}” kaydı silindi`, await softDelete('logs', log.id))
+            onDone()
           }}
         >
           Sil

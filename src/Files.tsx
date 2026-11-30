@@ -23,6 +23,7 @@ import { openPdfBlob } from './pdf'
 import { shareOrDownload } from './Report'
 import { canSeeOwner, cloudUsage, fetchDocFile, useCanEdit, useSync } from './sync'
 import { fmtSize, shrinkImage, trCompare, useObjectUrl } from './util'
+import { undoToast } from './Ask'
 
 /* ---------- Ortak yardımcılar ---------- */
 
@@ -613,7 +614,7 @@ function FolderMenu({ folder, onClose, onEdit, onDeleted }: { folder: DocFolder;
             <button
               className="btn danger grow"
               onClick={async () => {
-                await deleteFolder(folder.id)
+                undoToast(`“${folder.name}” klasörü silindi`, await deleteFolder(folder.id))
                 onDeleted()
               }}
               data-testid="folder-delete-yes"
@@ -798,7 +799,7 @@ function DocMenu({
         </div>
       ) : (
         <div>
-          <p className="small-text">“{doc.name}” silinsin mi? Bu cihazdan ve buluttan kaldırılır.</p>
+          <p className="small-text">“{doc.name}” silinsin mi? Çöp kutusundan geri alınabilir.</p>
           <div className="seg">
             <button className="btn grow" onClick={() => setAsk(false)}>
               Vazgeç
@@ -806,7 +807,7 @@ function DocMenu({
             <button
               className="btn danger grow"
               onClick={async () => {
-                await deleteDoc(doc.id)
+                undoToast(`“${doc.name}” silindi`, await deleteDoc(doc.id))
                 onClose()
               }}
               data-testid="doc-delete-yes"
@@ -962,7 +963,7 @@ function StorageSheet({ docs, local, canEdit, onClose }: { docs: Doc[]; local: S
                   </button>
                 )}
                 {canEdit && (
-                  <button className="btn small danger" onClick={() => void deleteDoc(d.id)}>
+                  <button className="btn small danger" onClick={async () => undoToast(`“${d.name}” silindi`, await deleteDoc(d.id))}>
                     Sil
                   </button>
                 )}

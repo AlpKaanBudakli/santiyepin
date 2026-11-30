@@ -1,5 +1,5 @@
-import { askConfirm, askText } from './Ask'
-import { deleteProject, patch, projectDeleteImpact, type Unit } from './db'
+import { askConfirm, askText, undoToast } from './Ask'
+import { TRASH_DAYS, deleteProject, patch, projectDeleteImpact, type Unit } from './db'
 
 export async function renameProject(p: Unit) {
   const n = (await askText({ title: 'Projenin yeni adı', initial: p.name }))?.trim()
@@ -19,11 +19,11 @@ export async function confirmDeleteProject(p: Unit): Promise<boolean> {
   ].filter(Boolean)
   const ok = await askConfirm({
     title: `“${p.name}” silinsin mi?`,
-    message: i.empty ? 'Proje boş; içinde silinecek bir şey yok.' : `İçindeki ${parts.join(', ')} de silinir. Bu işlem geri alınamaz.`,
+    message: i.empty ? 'Proje boş; içinde silinecek bir şey yok.' : `İçindeki ${parts.join(', ')} de silinir. Fikrini değiştirirsen ${TRASH_DAYS} gün boyunca Çöp kutusundan geri alabilirsin.`,
     ok: 'Projeyi sil',
     danger: true,
     confirmText: i.empty ? undefined : p.name,
   })
-  if (ok) await deleteProject(p.id)
+  if (ok) undoToast(`“${p.name}” projesi silindi`, await deleteProject(p.id))
   return ok
 }

@@ -1,7 +1,7 @@
 import { createClient, type Session } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
 import { SUPABASE_KEY, SUPABASE_URL } from './config'
-import { db, type Doc, type FileRow, type Sheet } from './db'
+import { db, expiredTrash, type Doc, type FileRow, type Sheet } from './db'
 import { scopeAllows, type ModuleKey, type Scope } from './scopes'
 
 /* ---------- "Beni hatırla": oturum kalıcı mı, yalnızca bu açılışlık mı ---------- */
@@ -428,11 +428,6 @@ async function push(uid: string) {
         }
       }
       if (skipTable) break
-      // Silinen belgelerin dosyasını buluttan kaldır (yer açılsın; yalnızca sahibi silebilir)
-      if (t === 'docs') {
-        const gone = rows.filter((r) => r.deleted_at && r.kind === 'file' && owners.get(r.id) === uid).map((r) => `${uid}/${r.id}`)
-        if (gone.length) await supabase.storage.from('docs').remove(gone).catch(() => undefined)
-      }
       // Henüz gönderilmemiş (local) satırlara bulut sahibini yaz
       for (const r of rows) if (r.owner_id === 'local') await localTable(t).update(r.id, { owner_id: owners.get(r.id) })
       await dropOutbox(chunk)
@@ -576,10 +571,34 @@ async function pull(uid: string) {
 let running = false
 let again = false
 
+let trashDone = false
+/** Çöp kutusunda süresi (30 gün) dolanların dosyalarını cihazdan ve buluttan kalıcı olarak siler. Oturum başına bir kez. */
+export async function purgeTrash(uid: string | null) {
+  if (trashDone) return
+  trashDone = true
+  try {
+    const since = (await db.settings.get('trashPurgedTo'))?.value as string | undefined
+    const x = await expiredTrash(since ?? null)
+    if (uid) {
+      const mine = (o: string) => o === uid || o === 'local'
+      const rm = async (bucket: string, paths: string[]) => {
+        for (let i = 0; i < paths.length; i += 100) await supabase.storage.from(bucket).remove(paths.slice(i, i + 100))
+      }
+      await rm('sheets', x.sheets.filter((s) => mine(s.owner_id)).map((s) => `${uid}/${s.id}.pdf`))
+      await rm('docs', x.docs.filter((d) => mine(d.owner_id)).map((d) => `${uid}/${d.id}`))
+      await rm('photos', x.photos.filter((p) => mine(p.owner)).flatMap((p) => p.ids.map((id) => `${uid}/${id}.jpg`)))
+    }
+    await db.settings.put({ key: 'trashPurgedTo', value: x.cutoff })
+  } catch {
+    trashDone = false // sonra tekrar denenir
+  }
+}
+
 export async function syncNow() {
   const uid = uidOf()
   if (!uid) {
     set({ phase: 'kapali', pending: await db.outbox.count() })
+    await purgeTrash(null) // misafir: yalnızca cihazdaki kopyalar
     return
   }
   if (!navigator.onLine) {
@@ -600,6 +619,7 @@ export async function syncNow() {
       await push(uid)
       await pull(uid)
     } while (again)
+    await purgeTrash(uid)
     set({
       phase: 'tamam',
       pending: await db.outbox.count(),

@@ -13,6 +13,7 @@ import { FilesScreen } from './Files'
 import { ReaderScreen } from './Reader'
 import { TasksScreen } from './Tasks'
 import { CalculatorScreen } from './Calculator'
+import { TrashScreen } from './Trash'
 import { BottomNav, MoreScreen, SideNav, TreeScreen, type SideKey, type TabKey } from './Shell'
 import { AskHost } from './Ask'
 
@@ -55,6 +56,7 @@ type Route =
   | { name: 'tree' }
   | { name: 'tasks' }
   | { name: 'calc' }
+  | { name: 'trash' }
   | { name: 'more' }
   | { name: 'reader'; doc: string; page: number | null }
 
@@ -63,6 +65,7 @@ function parse(hash: string): Route {
   if (/^#\/y\b/.test(hash)) return { name: 'tree' }
   if (/^#\/is\b/.test(hash)) return { name: 'tasks' }
   if (/^#\/hesap\b/.test(hash)) return { name: 'calc' }
+  if (/^#\/cop\b/.test(hash)) return { name: 'trash' }
   if (/^#\/m\b/.test(hash)) return { name: 'more' }
   if (/^#\/paylasim\b/.test(hash)) return { name: 'share' }
   const lk = hash.match(/^#\/l\/([\w-]+)/)
@@ -92,7 +95,7 @@ export function App() {
   if (!sync.ready) return <div className="center-msg">ŞantiyePin açılıyor…</div>
   if (sync.recovery) return <NewPassword />
   if (!sync.session && !sync.guest) return <Login />
-  const navFor: Partial<Record<Route['name'], TabKey>> = { calc: 'daha', tasks: 'daha', unit: 'yapi', list: 'eksik', files: 'dosya', subs: 'daha', table: 'daha', share: 'daha' }
+  const navFor: Partial<Record<Route['name'], TabKey>> = { calc: 'daha', trash: 'daha', tasks: 'daha', unit: 'yapi', list: 'eksik', files: 'dosya', subs: 'daha', table: 'daha', share: 'daha' }
   const nav = navFor[route.name]
   const screen = (
     <ErrorBoundary key={location.hash}>
@@ -102,6 +105,8 @@ export function App() {
         <TasksScreen />
       ) : route.name === 'calc' ? (
         <CalculatorScreen />
+      ) : route.name === 'trash' ? (
+        <TrashScreen />
       ) : route.name === 'more' ? (
         <MoreScreen />
       ) : route.name === 'files' ? (
@@ -136,7 +141,7 @@ export function App() {
   )
   // Plan ve PDF okuyucu tam ekran; diğer her şey masaüstünde kenar menüyle
   if (route.name === 'sheet' || route.name === 'reader') return body
-  const sideFor: Partial<Record<Route['name'], SideKey>> = { calc: 'hesap', tasks: 'is', home: 'ozet', tree: 'yapi', unit: 'yapi', list: 'eksik', files: 'dosya', subs: 'taseron', table: 'tablo', share: 'paylasim', more: 'daha' }
+  const sideFor: Partial<Record<Route['name'], SideKey>> = { calc: 'hesap', trash: 'cop', tasks: 'is', home: 'ozet', tree: 'yapi', unit: 'yapi', list: 'eksik', files: 'dosya', subs: 'taseron', table: 'tablo', share: 'paylasim', more: 'daha' }
   return (
     <div className="app-frame">
       <SideNav active={sideFor[route.name] ?? null} />

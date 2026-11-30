@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { createUnits, deleteUnit, patch, unitDeleteImpact, type Unit } from './db'
 import { loadPref, savePref, type AllData } from './data'
 import { Typeahead } from './Suggest'
-import { askText } from './Ask'
+import { askText, askConfirm, undoToast } from './Ask'
 
 /** Yapı ağacı: iç içe açılan bölümler. Her açık bölümün en altında kendi "bölüm ekle" satırı vardır. */
 export function Tree({ data, rootId, rootLabel }: { data: AllData; rootId: string; rootLabel: string }) {
@@ -81,7 +81,8 @@ function Node({ u, depth, data, open, toggle, adding, setAdding, expand }: NodeP
                 const i = await unitDeleteImpact(u.id)
                 const extra =
                   i.units + i.sheets + i.pins > 0 ? `\n\nİçindeki ${i.units} alt bölüm, ${i.sheets} pafta ve ${i.pins} eksik de silinir.` : ''
-                if (confirm(`“${u.name}” silinsin mi?${extra}`)) await deleteUnit(u.id)
+                if (await askConfirm({ title: `“${u.name}” silinsin mi?`, message: (extra.trim() || 'Bölüm boş.') + ' Çöp kutusundan geri alınabilir.', ok: 'Sil', danger: true }))
+                  undoToast(`“${u.name}” silindi`, await deleteUnit(u.id))
               }}
             >
               Sil

@@ -5,7 +5,7 @@ import { addClosePhoto, addPinPhoto, addSub, alive, approveSubDone, awaitingAppr
 import { PhotoEditor } from './PhotoEditor'
 import { Typeahead } from './Suggest'
 import { shrinkImage, todayStr, trCompare, useObjectUrl } from './util'
-import { askText } from './Ask'
+import { askText, undoToast } from './Ask'
 
 const STATUS: { v: PinStatus; label: string }[] = [
   { v: 'kirmizi', label: 'Açık' },
@@ -389,10 +389,9 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
         {!readOnly && <button
           className="btn danger"
           onClick={async () => {
-            if (confirm(`Eksik #${pin.pin_no} silinsin mi?`)) {
-              await deletePin(pin.id)
-              onClose()
-            }
+            const at = await deletePin(pin.id)
+            onClose()
+            undoToast(`Eksik #${pin.pin_no} silindi`, at)
           }}
         >
           Eksiği sil

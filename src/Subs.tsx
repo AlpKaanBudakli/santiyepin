@@ -7,6 +7,7 @@ import { trCompare } from './util'
 import { ReportButton } from './Report'
 import { getSyncState } from './sync'
 import { Typeahead } from './Suggest'
+import { askConfirm, undoToast } from './Ask'
 
 /** Taşeronlar: iletişim bilgisi, açık iş sayısı ve kendine özel rapor. */
 export function SubsScreen() {
@@ -199,8 +200,8 @@ function SubEdit({ sub, onDone }: { sub: Sub; onDone: () => void }) {
         <button
           className="btn danger"
           onClick={async () => {
-            if (confirm(`“${sub.name}” silinsin mi? Atandığı eksikler taşeronsuz kalır.`)) {
-              await softDelete('subs', sub.id)
+            if (await askConfirm({ title: `“${sub.name}” silinsin mi?`, message: 'Atandığı eksiklerde taşeron görünmez olur; geri alınca yine görünür.', ok: 'Sil', danger: true })) {
+              undoToast(`“${sub.name}” silindi`, await softDelete('subs', sub.id))
               onDone()
             }
           }}

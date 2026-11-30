@@ -126,6 +126,7 @@ const P: Record<string, React.ReactNode> = {
       <path d="M8 12l2.8 2.8L16.5 9" />
     </>
   ),
+  trash: <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2" />,
   calc: (
     <>
       <rect x="5" y="2.5" width="14" height="19" rx="2.5" />

@@ -347,7 +347,7 @@ export async function setCheckStatus(c: Check, status: CheckStatus) {
 }
 
 /** Birimi ve altındaki her şeyi (alt birimler, paftalar, pimler, kontroller, loglar) siler (soft delete). */
-export async function deleteUnit(id: string) {
+export async function deleteUnit(id: string, at?: string): Promise<string> {
   const all = await db.units.filter(alive).toArray()
   const ids = new Set<string>([id])
   let grew = true
@@ -356,7 +356,7 @@ export async function deleteUnit(id: string) {
     for (const u of all) if (u.parent_id && ids.has(u.parent_id) && !ids.has(u.id)) (ids.add(u.id), (grew = true))
   }
   const list = [...ids]
-  const t = nowIso()
+  const t = at ?? nowIso()
   await db.transaction('rw', [db.units, db.sheets, db.pins, db.checks, db.logs, db.outbox], async () => {
     const mk = async (name: Named, rows: { id: string }[]) => {
       for (const r of rows) {
@@ -372,6 +372,7 @@ export async function deleteUnit(id: string) {
     await mk('checks', await db.checks.where('unit_id').anyOf(list).filter(alive).toArray())
     await mk('logs', await db.logs.where('unit_id').anyOf(list).filter(alive).toArray())
   })
+  return t
 }
 
 export async function unitDeleteImpact(id: string) {
@@ -439,7 +440,7 @@ export async function addSheet(
   return Object.assign(sheet, { movedPins: moved })
 }
 
-export async function deleteSheet(id: string) {
+export async function deleteSheet(id: string): Promise<string> {
   const t = nowIso()
   await db.transaction('rw', db.sheets, db.pins, db.outbox, async () => {
     await db.sheets.update(id, { deleted_at: t, updated_at: t })
@@ -450,6 +451,7 @@ export async function deleteSheet(id: string) {
       await mark('pins', p.id)
     }
   })
+  return t
 }
 
 /* ---------- Pimler ---------- */
@@ -484,10 +486,11 @@ export async function setPinStatus(pin: Pin, status: PinStatus) {
 /** Termini geçmiş ve bitmemiş mi? */
 export const isOverdue = (p: Pin, today = todayStr()) => p.status !== 'yesil' && !!p.due_date && p.due_date < today
 
-export async function deletePin(id: string) {
+export async function deletePin(id: string): Promise<string> {
   const t = nowIso()
   await db.pins.update(id, { deleted_at: t, updated_at: t })
   await mark('pins', id)
+  return t
 }
 
 export async function addPinPhoto(pin: Pin, blob: Blob) {
@@ -557,10 +560,11 @@ export async function addLog(
   await mark('logs', row.id)
 }
 
-export async function softDelete(name: Named, id: string) {
+export async function softDelete(name: Named, id: string): Promise<string> {
   const t = nowIso()
   await tableOf(name).update(id, { deleted_at: t, updated_at: t })
   await mark(name, id)
+  return t
 }
 
 /* ---------- Özet (kat panosu) ---------- */
@@ -676,7 +680,7 @@ export async function addFolder(project_id: string, parent_id: string | null, na
 }
 
 /** Klasörü, alt klasörlerini ve içindeki her şeyi siler (çöp: bulutta deleted_at) */
-export async function deleteFolder(id: string) {
+export async function deleteFolder(id: string): Promise<string> {
   const all = await db.dfolders.filter(alive).toArray()
   const ids = new Set([id])
   let grew = true
@@ -694,9 +698,9 @@ export async function deleteFolder(id: string) {
     for (const d of docs) {
       await db.docs.update(d.id, { deleted_at: t, updated_at: t })
       await mark('docs', d.id)
-      await db.files.delete(d.id)
     }
   })
+  return t
 }
 
 export async function folderImpact(id: string) {
@@ -740,9 +744,9 @@ export async function addDocNote(project_id: string, folder_id: string | null, n
   return d
 }
 
-export async function deleteDoc(id: string) {
-  await softDelete('docs', id)
-  await db.files.delete(id)
+export async function deleteDoc(id: string): Promise<string> {
+  // Dosyanın kendisi 30 gün çöp kutusunda kalır (purgeTrash siler)
+  return softDelete('docs', id)
 }
 
 /* ---------- Proje silme ---------- */
@@ -757,7 +761,7 @@ export async function projectDeleteImpact(id: string) {
 }
 
 /** Projeyi bütün içeriğiyle siler: bölümler, paftalar, eksikler, çizimler, testler, kayıtlar, dosyalar, yapılacaklar */
-export async function deleteProject(id: string) {
+export async function deleteProject(id: string): Promise<string> {
   // Paftaların çizim katmanları ve çizimleri (bölüm silinmeden önce topla)
   const all = await db.units.filter(alive).toArray()
   const ids = new Set<string>([id])
@@ -767,8 +771,9 @@ export async function deleteProject(id: string) {
     for (const u of all) if (u.parent_id && ids.has(u.parent_id) && !ids.has(u.id)) (ids.add(u.id), (grew = true))
   }
   const sheetIds = (await db.sheets.where('unit_id').anyOf([...ids]).filter(alive).toArray()).map((s) => s.id)
-  await deleteUnit(id)
+  // Hepsi aynı silinme zamanını taşır: çöp kutusundan tek seferde geri alınabilsin
   const t = nowIso()
+  await deleteUnit(id, t)
   await db.transaction('rw', [db.mlayers, db.markups, db.dfolders, db.docs, db.tasks, db.files, db.outbox], async () => {
     const mk = async (name: Named, rows: { id: string }[]) => {
       for (const r of rows) {
@@ -781,11 +786,48 @@ export async function deleteProject(id: string) {
       await mk('markups', await db.markups.where('sheet_id').anyOf(sheetIds).filter(alive).toArray())
     }
     await mk('dfolders', await db.dfolders.where('project_id').equals(id).filter(alive).toArray())
-    const docs = await db.docs.where('project_id').equals(id).filter(alive).toArray()
-    await mk('docs', docs)
-    for (const d of docs) await db.files.delete(d.id)
+    await mk('docs', await db.docs.where('project_id').equals(id).filter(alive).toArray())
     await mk('tasks', await db.tasks.where('project_id').equals(id).filter(alive).toArray())
   })
+  return t
+}
+
+/* ---------- Çöp kutusu ---------- */
+
+/** Silinenler bu kadar gün geri alınabilir; sonra dosyaları kalıcı olarak temizlenir */
+export const TRASH_DAYS = 30
+
+const TRASH_TABLES: Named[] = ['units', 'sheets', 'pins', 'checks', 'logs', 'subs', 'mlayers', 'markups', 'dfolders', 'docs', 'tasks']
+
+/** Aynı anda (aynı işlemle) silinen her şeyi geri getirir */
+export async function restoreDeleted(at: string): Promise<number> {
+  const t = nowIso()
+  let n = 0
+  await db.transaction('rw', [...TRASH_TABLES.map((x) => tableOf(x)), db.outbox], async () => {
+    for (const name of TRASH_TABLES) {
+      const rows = await tableOf(name)
+        .filter((r: { deleted_at: string | null }) => r.deleted_at === at)
+        .toArray()
+      for (const r of rows as { id: string }[]) {
+        await tableOf(name).update(r.id, { deleted_at: null, updated_at: t })
+        await mark(name, r.id)
+        n++
+      }
+    }
+  })
+  return n
+}
+
+/** Süresi dolan silinmişlerin cihazdaki dosya kopyalarını temizler; bulutta silinecek dosya yollarını döndürür */
+export async function expiredTrash(sinceIso: string | null) {
+  const cutoff = new Date(Date.now() - TRASH_DAYS * 864e5).toISOString()
+  const old = (r: { deleted_at: string | null }) => !!r.deleted_at && r.deleted_at < cutoff && (!sinceIso || r.deleted_at >= sinceIso)
+  const sheets = await db.sheets.filter(old).toArray()
+  const docs = await db.docs.filter(old).toArray()
+  const pins = await db.pins.filter(old).toArray()
+  const photos = pins.flatMap((p) => [...p.photo_ids, ...(p.close_photo_ids ?? [])])
+  await db.files.bulkDelete([...sheets.map((s) => s.id), ...docs.map((d) => d.id), ...photos])
+  return { cutoff, sheets, docs: docs.filter((d) => d.kind === 'file'), photos: pins.map((p) => ({ owner: p.owner_id, ids: [...p.photo_ids, ...(p.close_photo_ids ?? [])] })) }
 }
 
 /* ---------- Yapılacaklar ---------- */
