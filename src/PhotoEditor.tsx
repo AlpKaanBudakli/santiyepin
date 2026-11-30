@@ -99,7 +99,7 @@ export function PhotoEditor({ blob, onCancel, onSave }: { blob: Blob; onCancel: 
     if (st.tool === 'text') {
       const [x, y] = pos(e)
       const b = base([x, y])
-      void askText({ title: 'Yazı', kind: 'mark', ok: 'Ekle' }).then((t) => {
+      void askText({ title: 'Yazı', ok: 'Ekle' }).then((t) => {
         if (t?.trim()) setShapes((s) => [...s, { ...b, text: t.trim() }])
       })
       return

@@ -14,7 +14,6 @@ import { SyncBadge } from './Account'
 import { canEditOwner, useSync } from './sync'
 import { ShareBanner, ownerLabel } from './Home'
 import { askText } from './Ask'
-import { Typeahead } from './Suggest'
 
 interface Vis {
   pins: boolean
@@ -384,7 +383,7 @@ function LayersPanel({
                   <button
                     onClick={async () => {
                       setMenu(null)
-                      const v = (await askText({ title: 'Katman adı', initial: l.name, kind: 'layer' }))?.trim()
+                      const v = (await askText({ title: 'Katman adı', initial: l.name }))?.trim()
                       if (v) await patch<MarkLayer>('mlayers', l.id, { name: v })
                     }}
                   >
@@ -423,7 +422,6 @@ function LayersPanel({
             Ekle
           </button>
         </div>
-        {!readOnly && <Typeahead kind="layer" value={name} onPick={setName} exclude={layers.map((l) => l.name)} />}
 
         <h4 className="section-label">PAFTA KATMANLARI (CAD)</h4>
         {pdfLayers.length === 0 ? (

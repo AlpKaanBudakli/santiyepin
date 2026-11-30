@@ -23,7 +23,6 @@ import { openPdfBlob } from './pdf'
 import { shareOrDownload } from './Report'
 import { canSeeOwner, cloudUsage, fetchDocFile, useCanEdit, useSync } from './sync'
 import { fmtSize, shrinkImage, trCompare, useObjectUrl } from './util'
-import { Typeahead } from './Suggest'
 
 /* ---------- Ortak yardımcılar ---------- */
 
@@ -574,7 +573,6 @@ function FolderForm({ edit, onClose, onSave }: { edit?: DocFolder; onClose: () =
           <span>Ad</span>
           <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="ör. Sözleşmeler" data-testid="folder-name" />
         </label>
-        <Typeahead kind="folder" value={name} onPick={setName} />
         <div className="field">
           <span>Renk</span>
           <div className="color-row">
@@ -656,7 +654,6 @@ function LinkForm({ onClose, onSave }: { onClose: () => void; onSave: (name: str
           <span>Ad (isteğe bağlı)</span>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="ör. Mimari detaylar (Drive)" data-testid="link-name" />
         </label>
-        <Typeahead kind="doc" value={name} onPick={setName} />
         <button className="btn primary wide" disabled={!url.trim()} data-testid="link-save">
           Ekle
         </button>
@@ -681,7 +678,6 @@ function NoteForm({ doc, ro, onClose, onSave }: { doc?: Doc; ro: boolean; onClos
             <span>Başlık</span>
             <input autoFocus={!doc} value={name} onChange={(e) => setName(e.target.value)} placeholder="ör. Şartname soruları" data-testid="note-title" />
           </label>
-          {!doc && <Typeahead kind="doc" value={name} onPick={setName} />}
           <label className="field">
             <span>Not</span>
             <textarea rows={8} value={body} onChange={(e) => setBody(e.target.value)} data-testid="note-body" />

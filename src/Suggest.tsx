@@ -7,7 +7,7 @@ import { alive, db } from './db'
  * "Daire 3" gibi numaralı adlarda sıradaki numarayı da önerir ("Daire 4").
  */
 
-export type VocabKind = 'unit' | 'pin' | 'task' | 'log' | 'logFolder' | 'check' | 'sub' | 'trade' | 'folder' | 'doc' | 'sheet' | 'layer' | 'mark'
+export type VocabKind = 'unit' | 'pin' | 'task' | 'log' | 'logFolder' | 'check' | 'trade'
 
 const low = (s: string) => s.toLocaleLowerCase('tr')
 
@@ -32,26 +32,8 @@ async function collect(kind: VocabKind): Promise<string[]> {
     case 'check':
       vals = (await db.checks.filter(alive).toArray()).map((c) => c.title)
       break
-    case 'sub':
-      vals = (await db.subs.filter(alive).toArray()).map((s) => s.name)
-      break
     case 'trade':
       vals = (await db.subs.filter(alive).toArray()).map((s) => s.trade)
-      break
-    case 'folder':
-      vals = (await db.dfolders.filter(alive).toArray()).map((f) => f.name)
-      break
-    case 'doc':
-      vals = (await db.docs.filter((d) => alive(d) && d.kind !== 'file').toArray()).map((d) => d.name)
-      break
-    case 'sheet':
-      vals = (await db.sheets.filter(alive).toArray()).map((s) => s.code)
-      break
-    case 'mark':
-      vals = (await db.markups.filter((m) => alive(m) && m.kind === 'text').toArray()).map((m) => m.text)
-      break
-    case 'layer':
-      vals = (await db.mlayers.filter(alive).toArray()).map((l) => l.name)
       break
   }
   // Büyük/küçük harf farkını tek say; en sık kullanılan yazılış kalsın

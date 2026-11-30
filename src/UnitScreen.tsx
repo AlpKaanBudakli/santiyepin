@@ -194,7 +194,7 @@ function Sheets({ unit }: { unit: Unit }) {
                   <button
                     onClick={async () => {
                       setMenu(null)
-                      const n = (await askText({ title: 'Pafta adı', initial: s.code, kind: 'sheet' }))?.trim()
+                      const n = (await askText({ title: 'Pafta adı', initial: s.code }))?.trim()
                       if (!n || n === s.code) return
                       for (const x of all.filter((y) => y.code === s.code)) await patch<Sheet>('sheets', x.id, { code: n })
                     }}
@@ -257,7 +257,6 @@ function NameSheet({ fileName, codes, onCancel, onSave }: { fileName: string; co
         }}
       >
         <input autoFocus value={name} placeholder={base} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.currentTarget.select()} data-testid="sheet-name" />
-        {name.trim() !== base && <Typeahead kind="sheet" value={name} onPick={setName} exclude={[]} />}
         {same ? (
           <p className="info-text" data-testid="rev-note">
             Bu adla bir pafta zaten var. <b>Revizyon olarak yüklenecek</b>; eskisi arşive gider, eksikler yenisine taşınır.

@@ -233,7 +233,7 @@ function SelBar({ m, layers, onEdit, onDelete }: { m: Markup; layers: MarkLayer[
             <button
               className="chip"
               onClick={async () => {
-                const t = (await askText({ title: 'Metin', initial: m.text ?? '', kind: 'mark' }))?.trim()
+                const t = (await askText({ title: 'Metin', initial: m.text ?? '' }))?.trim()
                 if (t) onEdit(m.id, { text: t })
               }}
             >

@@ -641,7 +641,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
       if (d.kind === 'text') {
         const size = 16 * screen * ((pr.tool?.width ?? 3) >= 5 ? 1.5 : 1)
         const at = d.pts
-        void askText({ title: 'Metin', kind: 'mark', ok: 'Ekle' }).then((t) => {
+        void askText({ title: 'Metin', ok: 'Ekle' }).then((t) => {
           if (t?.trim()) pr.onMarkDone?.({ kind: 'text', pts: at, text: t.trim(), size })
         })
         return
