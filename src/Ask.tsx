@@ -13,6 +13,8 @@ interface Req {
   placeholder?: string
   kind?: VocabKind
   ok?: string
+  /** Onay modu: yazı alanı yok (ya da confirmText yazılınca açılır) */
+  confirm?: { message: string; danger?: boolean; confirmText?: string }
   resolve: (v: string | null) => void
 }
 
@@ -24,6 +26,13 @@ export function askText(o: Omit<Req, 'resolve'>): Promise<string | null> {
     if (!show) return resolve(window.prompt(o.title, o.initial ?? '')) // yedek: kutu henüz yoksa
     show({ ...o, resolve })
   })
+}
+
+/** Evet/hayır onayı. confirmText verilirse kullanıcı o metni yazmadan onay düğmesi açılmaz. */
+export async function askConfirm(o: { title: string; message: string; ok?: string; danger?: boolean; confirmText?: string }): Promise<boolean> {
+  if (!show) return window.confirm(`${o.title}\n\n${o.message}`)
+  const r = await new Promise<string | null>((resolve) => show!({ title: o.title, ok: o.ok, confirm: { message: o.message, danger: o.danger, confirmText: o.confirmText }, resolve }))
+  return r !== null
 }
 
 export function AskHost() {
@@ -50,6 +59,40 @@ function AskSheet({ req, done }: { req: Req; done: () => void }) {
   const finish = (val: string | null) => {
     req.resolve(val)
     done()
+  }
+  const c = req.confirm
+  if (c) {
+    const need = c.confirmText
+    const okNow = !need || v.trim().toLocaleLowerCase('tr') === need.trim().toLocaleLowerCase('tr')
+    return (
+      <BottomSheet title={req.title} onClose={() => finish(null)} testid="confirm-sheet">
+        <form
+          className="name-form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (okNow) finish('ok')
+          }}
+        >
+          <p className="confirm-msg">{c.message}</p>
+          {need && (
+            <>
+              <p className="small-text muted">
+                Onaylamak için <b>{need}</b> yaz:
+              </p>
+              <input ref={ref} value={v} onChange={(e) => setV(e.target.value)} aria-label="Onay metni" autoComplete="off" data-testid="confirm-input" />
+            </>
+          )}
+          <div className="row-btns">
+            <button type="button" className="btn" onClick={() => finish(null)}>
+              Vazgeç
+            </button>
+            <button className={`btn ${c.danger ? 'danger-solid' : 'primary'}`} disabled={!okNow} data-testid="confirm-ok">
+              {req.ok ?? 'Tamam'}
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
+    )
   }
   return (
     <BottomSheet title={req.title} onClose={() => finish(null)} testid="ask-sheet">

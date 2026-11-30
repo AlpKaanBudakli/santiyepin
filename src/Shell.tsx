@@ -11,6 +11,7 @@ import { ThemeSheet } from './Theme'
 import { useTheme } from './theme'
 import { useTaskBadge, useTasks } from './Tasks'
 import { fmtSize, trCompare } from './util'
+import { confirmDeleteProject, renameProject } from './projectOps'
 
 /* ---------- Geçerli proje ---------- */
 
@@ -537,6 +538,8 @@ export function SideNav({ active }: { active: SideKey | null }) {
   const [themeOpen, setThemeOpen] = useState(false)
   const [theme] = useTheme()
   const [name, setName] = useState('')
+  const [pmenu, setPmenu] = useState<string | null>(null)
+  const own = (o: string | null | undefined) => !o || o === 'local' || o === s.session?.user.id
   const project = pid && data ? data.byId.get(pid) : null
   const roots = data?.kids(null) ?? []
   const t = project && data ? data.tally(project.id) : null
@@ -580,19 +583,43 @@ export function SideNav({ active }: { active: SideKey | null }) {
             {roots.map((r) => {
               const rt = data!.tally(r.id)
               return (
-                <button
-                  key={r.id}
-                  className={`side-pop-item${r.id === pid ? ' on' : ''}`}
-                  onClick={() => {
-                    chooseProject(r.id)
-                    setMenu(false)
-                    if (!/^#\/($|[ymt]\b)/.test(location.hash)) location.hash = '#/'
-                  }}
-                >
-                  <span className="grow ellipsis">{r.name}</span>
-                  {rt.red > 0 && <span className="cnt red">{rt.red}</span>}
-                  {r.id === pid && <Icon name="check" size={16} />}
-                </button>
+                <div key={r.id} className="side-pop-row">
+                  <div className="side-pop-line">
+                    <button
+                      className={`side-pop-item${r.id === pid ? ' on' : ''}`}
+                      onClick={() => {
+                        chooseProject(r.id)
+                        setMenu(false)
+                        if (!/^#\/($|[ymt]\b)/.test(location.hash)) location.hash = '#/'
+                      }}
+                    >
+                      <span className="grow ellipsis">{r.name}</span>
+                      {rt.red > 0 && <span className="cnt red">{rt.red}</span>}
+                      {r.id === pid && <Icon name="check" size={16} />}
+                    </button>
+                    {own(r.owner_id) && (
+                      <button className="side-pop-more" onClick={() => setPmenu(pmenu === r.id ? null : r.id)} aria-label={`${r.name} seçenekleri`} data-testid="project-more">
+                        ⋯
+                      </button>
+                    )}
+                  </div>
+                  {pmenu === r.id && (
+                    <div className="side-pop-acts">
+                      <button onClick={() => (setPmenu(null), void renameProject(r))}>Adını değiştir</button>
+                      <button
+                        className="danger-text"
+                        data-testid="project-delete"
+                        onClick={async () => {
+                          setPmenu(null)
+                          setMenu(false)
+                          if (await confirmDeleteProject(r)) window.dispatchEvent(new Event('santiye:project'))
+                        }}
+                      >
+                        Projeyi sil
+                      </button>
+                    </div>
+                  )}
+                </div>
               )
             })}
             <form

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { awaitingApproval, createUnit, deleteUnit, patch, unitDeleteImpact, type Pin, type Unit } from './db'
+import { awaitingApproval, createUnit, type Unit } from './db'
 import { loadPref, savePref, useAll, type AllData } from './data'
 import { canEditOwner, canSeeOwner, useSync, type SyncState } from './sync'
 import { Icon, StatusGlyph } from './Icon'
@@ -9,7 +9,7 @@ import { WeatherLine } from './Weather'
 import { trCompare } from './util'
 import { placeLabel } from './PinList'
 import { AddPinFab, BottomNav, CloudButton, chooseProject, currentProjectId, GuestBanner, GuestNudge, KIND_ICON, KIND_LABEL, PlanPicker, PlanThumb, openCount, projectSheets, useGlobalSearch, type SearchHit } from './Shell'
-import { askText } from './Ask'
+import { confirmDeleteProject, renameProject } from './projectOps'
 
 export function Home() {
   const data = useAll()
@@ -254,7 +254,8 @@ function TodayCard({ data, projectId, ro }: { data: AllData; projectId: string; 
   const opened = pins.filter((p) => p.created_at >= weekAgo).length
   const closed = pins.filter((p) => p.closed_at && p.closed_at >= weekAgo).length
   const pct = total ? Math.round((t.green / total) * 100) : 0
-  const today = new Date().toLocaleDateString('tr', { day: 'numeric', month: 'long', weekday: 'long' })
+  // Dar ekranda saat aynı satıra sığsın diye gün adı kısa
+  const today = new Date().toLocaleDateString('tr', { day: 'numeric', month: 'long', weekday: window.matchMedia('(max-width: 520px)').matches ? 'short' : 'long' })
   const alerts: { href: string; icon: 'clock' | 'inbox' | 'test'; text: string; cls: string; testid: string }[] = []
   if (overdue) alerts.push({ href: `#/e/${projectId}/gecikmis`, icon: 'clock', text: `${overdue} eksiğin termini geçti`, cls: 'late', testid: 'overdue' })
   if (approvals) alerts.push({ href: `#/e/${projectId}/onay`, icon: 'inbox', text: `${approvals} eksik için taşeron “yaptım” dedi`, cls: 'info', testid: 'approvals' })
@@ -265,6 +266,7 @@ function TodayCard({ data, projectId, ro }: { data: AllData; projectId: string; 
         <span className="today-title">
           <b>Bugün</b>
           <small className="muted">{today}</small>
+          <Clock />
         </span>
         {data.byId.get(projectId) && <WeatherLine project={data.byId.get(projectId)!} canEdit={!ro} compact />}
       </div>
@@ -327,6 +329,30 @@ function openPlaces(data: AllData, rootId: string): [string, { r: number; y: num
     by.set(uid, c)
   }
   return [...by.entries()].sort((a, b) => b[1].r - a[1].r || b[1].y - a[1].y || trCompare(placeLabel(data, a[0], rootId), placeLabel(data, b[0], rootId)))
+}
+
+/** Saat: dakika başında güncellenir */
+function Clock() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    let t = 0
+    const tick = () => {
+      setNow(new Date())
+      t = window.setTimeout(tick, 60000 - (Date.now() % 60000) + 50)
+    }
+    t = window.setTimeout(tick, 60000 - (Date.now() % 60000) + 50)
+    const vis = () => document.visibilityState === 'visible' && setNow(new Date())
+    document.addEventListener('visibilitychange', vis)
+    return () => {
+      window.clearTimeout(t)
+      document.removeEventListener('visibilitychange', vis)
+    }
+  }, [])
+  return (
+    <span className="today-clock" data-testid="clock">
+      {now.toLocaleTimeString('tr', { hour: '2-digit', minute: '2-digit' })}
+    </span>
+  )
 }
 
 /** Bitmeyen eksikler nerede: bölüm bölüm, en çok açığı olan üstte */
@@ -503,15 +529,16 @@ function ProjectSwitcher({
   onClose: () => void
 }) {
   const [name, setName] = useState('')
+  const [pm, setPm] = useState<string | null>(null)
   const all = data.kids(null)
   const mine = all.filter((p) => !ownerLabel(p.owner_id, sync))
   const shared = all.filter((p) => !!ownerLabel(p.owner_id, sync))
-  const canEditCurrent = !ownerLabel(current.owner_id, sync)
   const row = (p: Unit) => {
     const t = data.tally(p.id)
     const by = ownerLabel(p.owner_id, sync)
     return (
-      <li key={p.id} className="row clickable" onClick={() => onChoose(p.id)}>
+      <li key={p.id} className="proj-li">
+      <div className="row clickable" onClick={() => onChoose(p.id)}>
         <span className="grow">
           {p.id === current.id ? <b>{p.name} ✓</b> : p.name}
           {by && (
@@ -524,6 +551,37 @@ function ProjectSwitcher({
           )}
         </span>
         {t.red > 0 && <span className="cnt red">{t.red}</span>}
+        {!by && (
+          <button
+            className="icon-btn"
+            onClick={(e) => {
+              e.stopPropagation()
+              setPm(pm === p.id ? null : p.id)
+            }}
+            aria-label={`${p.name} seçenekleri`}
+            data-testid="project-more"
+          >
+            ⋯
+          </button>
+        )}
+      </div>
+      {pm === p.id && (
+        <div className="inline-add proj-acts">
+          <button className="btn grow" onClick={() => (setPm(null), void renameProject(p))}>
+            Adını değiştir
+          </button>
+          <button
+            className="btn danger"
+            data-testid="project-delete"
+            onClick={async () => {
+              setPm(null)
+              await confirmDeleteProject(p)
+            }}
+          >
+            Projeyi sil
+          </button>
+        </div>
+      )}
       </li>
     )
   }
@@ -559,31 +617,6 @@ function ProjectSwitcher({
           </p>
         ) : (
           <ul className="rows">{shared.map(row)}</ul>
-        )}
-        {canEditCurrent && (
-          <div className="inline-add">
-            <button
-              className="btn grow"
-              onClick={async () => {
-                const n = (await askText({ title: 'Projenin yeni adı', initial: current.name }))?.trim()
-                if (n) await patch<Unit>('units', current.id, { name: n })
-              }}
-            >
-              “{current.name}” adını değiştir
-            </button>
-            <button
-              className="btn danger"
-              onClick={async () => {
-                const i = await unitDeleteImpact(current.id)
-                if (confirm(`“${current.name}” projesi ve içindeki ${i.units} bölüm, ${i.sheets} pafta, ${i.pins} eksik silinsin mi?`)) {
-                  await deleteUnit(current.id)
-                  onClose()
-                }
-              }}
-            >
-              Sil
-            </button>
-          </div>
         )}
       </div>
     </div>

@@ -745,6 +745,49 @@ export async function deleteDoc(id: string) {
   await db.files.delete(id)
 }
 
+/* ---------- Proje silme ---------- */
+
+/** Projeyle birlikte silinecekler (onay ekranında gösterilir) */
+export async function projectDeleteImpact(id: string) {
+  const u = await unitDeleteImpact(id)
+  const docs = await db.docs.where('project_id').equals(id).filter(alive).count()
+  const folders = await db.dfolders.where('project_id').equals(id).filter(alive).count()
+  const tasks = await db.tasks.where('project_id').equals(id).filter((t) => alive(t) && !t.done_at).count()
+  return { ...u, docs, folders, tasks, empty: u.units + u.sheets + u.pins + docs + folders + tasks === 0 }
+}
+
+/** Projeyi bütün içeriğiyle siler: bölümler, paftalar, eksikler, çizimler, testler, kayıtlar, dosyalar, yapılacaklar */
+export async function deleteProject(id: string) {
+  // Paftaların çizim katmanları ve çizimleri (bölüm silinmeden önce topla)
+  const all = await db.units.filter(alive).toArray()
+  const ids = new Set<string>([id])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const u of all) if (u.parent_id && ids.has(u.parent_id) && !ids.has(u.id)) (ids.add(u.id), (grew = true))
+  }
+  const sheetIds = (await db.sheets.where('unit_id').anyOf([...ids]).filter(alive).toArray()).map((s) => s.id)
+  await deleteUnit(id)
+  const t = nowIso()
+  await db.transaction('rw', [db.mlayers, db.markups, db.dfolders, db.docs, db.tasks, db.files, db.outbox], async () => {
+    const mk = async (name: Named, rows: { id: string }[]) => {
+      for (const r of rows) {
+        await tableOf(name).update(r.id, { deleted_at: t, updated_at: t })
+        await mark(name, r.id)
+      }
+    }
+    if (sheetIds.length) {
+      await mk('mlayers', await db.mlayers.where('sheet_id').anyOf(sheetIds).filter(alive).toArray())
+      await mk('markups', await db.markups.where('sheet_id').anyOf(sheetIds).filter(alive).toArray())
+    }
+    await mk('dfolders', await db.dfolders.where('project_id').equals(id).filter(alive).toArray())
+    const docs = await db.docs.where('project_id').equals(id).filter(alive).toArray()
+    await mk('docs', docs)
+    for (const d of docs) await db.files.delete(d.id)
+    await mk('tasks', await db.tasks.where('project_id').equals(id).filter(alive).toArray())
+  })
+}
+
 /* ---------- Yapılacaklar ---------- */
 
 export async function addTask(project_id: string, title: string, due_date: string | null, extra: Partial<Pick<Task, 'unit_id' | 'sub_id' | 'note' | 'important'>> = {}): Promise<Task> {
