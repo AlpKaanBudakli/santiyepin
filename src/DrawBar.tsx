@@ -6,6 +6,7 @@ import { saveStamps, useColors, useStamps, type Stamp } from './settings'
 import { PaletteRow, WidthPicker, solid } from './ColorPicker'
 import { STAMPS } from './shapes'
 import { loadPref, savePref } from './data'
+import { askText } from './Ask'
 
 type ToolKind = DrawTool['kind']
 
@@ -231,8 +232,8 @@ function SelBar({ m, layers, onEdit, onDelete }: { m: Markup; layers: MarkLayer[
           <>
             <button
               className="chip"
-              onClick={() => {
-                const t = prompt('Metin?', m.text ?? '')?.trim()
+              onClick={async () => {
+                const t = (await askText({ title: 'Metin', initial: m.text ?? '', kind: 'mark' }))?.trim()
                 if (t) onEdit(m.id, { text: t })
               }}
             >

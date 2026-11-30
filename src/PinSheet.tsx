@@ -3,7 +3,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { fetchPhoto, getSyncState } from './sync'
 import { addClosePhoto, addPinPhoto, addSub, alive, approveSubDone, awaitingApproval, db, deletePin, isOverdue, patch, rejectSubDone, removePinPhoto, replacePhoto, setPinStatus, type Pin, type PinStatus } from './db'
 import { PhotoEditor } from './PhotoEditor'
+import { Typeahead } from './Suggest'
 import { shrinkImage, todayStr, trCompare, useObjectUrl } from './util'
+import { askText } from './Ask'
 
 const STATUS: { v: PinStatus; label: string }[] = [
   { v: 'kirmizi', label: 'Açık' },
@@ -97,7 +99,7 @@ function useSuggestions(owner: string) {
       if (t) titleCount.set(t, (titleCount.get(t) ?? 0) + 1)
       if (p.subcontractor_id) subCount.set(p.subcontractor_id, (subCount.get(p.subcontractor_id) ?? 0) + 1)
     }
-    const titles = [...titleCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 400).map((x) => x[0])
+    const titles = [...titleCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map((x) => x[0])
     const subsSorted = [...subs].sort((a, b) => (subCount.get(b.id) ?? 0) - (subCount.get(a.id) ?? 0) || trCompare(a.name, b.name))
     return { titles, subs: subsSorted }
   }, [owner])
@@ -165,15 +167,6 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
   const subs = sug?.subs ?? []
   const shownSubs = allSubs ? subs : subs.slice(0, 6)
   const overdue = isOverdue(pin)
-  // Önceki başlıklar yalnızca yazmaya başlayınca, eşleşenler olarak çıkar
-  const typed = title.trim().toLocaleLowerCase('tr')
-  const titleChips =
-    typed.length >= 2 && title.trim() !== (pin.title ?? '').trim()
-      ? (sug?.titles ?? [])
-          .filter((t) => t.toLocaleLowerCase('tr') !== typed && t.toLocaleLowerCase('tr').includes(typed))
-          .sort((a, b) => Number(!b.toLocaleLowerCase('tr').startsWith(typed)) - Number(!a.toLocaleLowerCase('tr').startsWith(typed)))
-          .slice(0, 5)
-      : []
 
   return (
     <div className="sheet-back" onClick={onClose}>
@@ -307,21 +300,15 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
             data-testid="pin-title"
           />
         </label>
-        {titleChips.length > 0 && (
-          <div className="chip-row">
-            {titleChips.map((t) => (
-              <button
-                key={t}
-                className="chip"
-                onClick={() => {
-                  setTitle(t)
-                  saveTitle(t)
-                }}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
+        {!readOnly && title.trim() !== (pin.title ?? '').trim() && (
+          <Typeahead
+            kind="pin"
+            value={title}
+            onPick={(t) => {
+              setTitle(t)
+              saveTitle(t)
+            }}
+          />
         )}
 
         <div className="field">
@@ -344,7 +331,7 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
             <button
               className="chip dashed"
               onClick={async () => {
-                const n = prompt('Taşeron adı? (örn. Yılmaz Alçı)')?.trim()
+                const n = (await askText({ title: 'Yeni taşeron', placeholder: 'ör. Yılmaz Alçı', ok: 'Ekle' }))?.trim()
                 if (!n) return
                 const s = await addSub(n)
                 await patch<Pin>('pins', pin.id, { subcontractor_id: s.id })

@@ -1116,3 +1116,9 @@ body { -webkit-font-smoothing: antialiased; }
 .stats-line b { font-size: 1rem; }
 .stats-line small { color: var(--muted); font-size: .8rem; }
 .stats-line .sl-pins { gap: 4px; }
+
+/* ---------- Yazarken tahmin ---------- */
+.typeahead { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 4px; }
+.typeahead .chip { background: var(--accent-soft); border-color: transparent; color: var(--ink); font-size: .85rem; padding: 5px 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.typeahead .chip:hover { filter: brightness(.97); }
+.tadd-form .typeahead { margin: 0; }

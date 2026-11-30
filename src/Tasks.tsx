@@ -7,6 +7,7 @@ import { Icon } from './Icon'
 import { CloudButton, useProjectId } from './Shell'
 import { canSeeOwner, useCanEdit, useSync } from './sync'
 import { todayStr, trCompare } from './util'
+import { Typeahead } from './Suggest'
 
 /* ---------- Tarih yardımcıları ---------- */
 
@@ -113,6 +114,7 @@ function QuickAdd({ projectId, compact, autoFocus }: { projectId: string; compac
           Ekle
         </button>
       </div>
+      {!text.includes('\n') && <Typeahead kind="task" value={text} onPick={(v) => (setText(v), ref.current?.focus())} />}
       {!compact && (
         <div className="chip-row qa-when">
           {(
@@ -359,6 +361,7 @@ function TaskSheet({ task, data, ro, onClose }: { task: Task; data: AllData; ro:
         <label className="field">
           <span>İş</span>
           <input value={title} onChange={(e) => setTitle(e.target.value)} data-testid="task-title" />
+          {title.trim() !== task.title.trim() && <Typeahead kind="task" value={title} onPick={setTitle} />}
         </label>
         <div className="field">
           <span>Tarih</span>

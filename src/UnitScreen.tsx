@@ -33,6 +33,8 @@ import { BottomSheet } from './Files'
 import { AlignScreen, carried, previousRevision, sizeChanged } from './Align'
 import { fmtSize, trCompare } from './util'
 import { SyncBadge } from './Account'
+import { askText } from './Ask'
+import { Typeahead } from './Suggest'
 
 const CHECK_LABEL: Record<CheckStatus, string> = { beklemede: 'Beklemede', devam: 'Devam Ediyor', onaylandi: 'Onaylandı' }
 
@@ -192,7 +194,7 @@ function Sheets({ unit }: { unit: Unit }) {
                   <button
                     onClick={async () => {
                       setMenu(null)
-                      const n = prompt('Pafta adı?', s.code)?.trim()
+                      const n = (await askText({ title: 'Pafta adı', initial: s.code, kind: 'sheet' }))?.trim()
                       if (!n || n === s.code) return
                       for (const x of all.filter((y) => y.code === s.code)) await patch<Sheet>('sheets', x.id, { code: n })
                     }}
@@ -255,6 +257,7 @@ function NameSheet({ fileName, codes, onCancel, onSave }: { fileName: string; co
         }}
       >
         <input autoFocus value={name} placeholder={base} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.currentTarget.select()} data-testid="sheet-name" />
+        {name.trim() !== base && <Typeahead kind="sheet" value={name} onPick={setName} exclude={[]} />}
         {same ? (
           <p className="info-text" data-testid="rev-note">
             Bu adla bir pafta zaten var. <b>Revizyon olarak yüklenecek</b>; eskisi arşive gider, eksikler yenisine taşınır.
@@ -296,7 +299,7 @@ function Checks({ unit }: { unit: Unit }) {
         <button
           className="btn small edit-only"
           onClick={async () => {
-            const t = prompt('Yeni madde?')?.trim()
+            const t = (await askText({ title: 'Yeni test maddesi', placeholder: 'ör. Su yalıtımı göllenme testi', kind: 'check', ok: 'Ekle' }))?.trim()
             if (t) await addCheck(unit.id, t)
           }}
         >
@@ -443,7 +446,9 @@ function Logs({ unit }: { unit: Unit }) {
             <option value="__new">+ Yeni klasör…</option>
           </select>
           {fSel === '__new' && <input placeholder="Klasör adı (örn. Yangın Testi)" value={fNew} onChange={(e) => setFNew(e.target.value)} />}
+          {fSel === '__new' && <Typeahead kind="logFolder" value={fNew} onPick={setFNew} exclude={folders} />}
           <input placeholder="Başlık (örn. Alçıpan)" value={title} onChange={(e) => setTitle(e.target.value)} data-testid="log-title" />
+          <Typeahead kind="log" value={title} onPick={setTitle} />
           <select value={kind} onChange={(e) => setKind(e.target.value as AnswerType)}>
             <option value="yuzde">Yüzde (ilerlemeye katılır)</option>
             <option value="sayi">Sayı</option>
@@ -630,6 +635,7 @@ function LogEdit({ log, folders, onDone }: { log: LogRow; folders: string[]; onD
   return (
     <div className="add-form edit-box">
       <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Başlık" data-testid="log-edit-title" />
+      {title.trim() !== log.title.trim() && <Typeahead kind="log" value={title} onPick={setTitle} />}
       <div className="inline-add no-margin">
         <select value={folder} onChange={(e) => setFolder(e.target.value)} aria-label="Klasör">
           {[...new Set([...folders, folder])].map((f) => (

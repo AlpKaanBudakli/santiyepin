@@ -3,6 +3,7 @@ import { drawOnCanvas, type ShapeData } from './shapes'
 import { PaletteRow, WidthPicker, type Dash } from './ColorPicker'
 import { loadPref, savePref } from './data'
 import { MARK_COLORS } from './db'
+import { askText } from './Ask'
 
 type PKind = 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'cloud' | 'text'
 const TOOLS: { k: PKind; label: string; icon: string }[] = [
@@ -97,8 +98,10 @@ export function PhotoEditor({ blob, onCancel, onSave }: { blob: Blob; onCancel: 
   const up = (e: React.PointerEvent) => {
     if (st.tool === 'text') {
       const [x, y] = pos(e)
-      const t = prompt('Yazı?')?.trim()
-      if (t) setShapes((s) => [...s, { ...base([x, y]), text: t }])
+      const b = base([x, y])
+      void askText({ title: 'Yazı', kind: 'mark', ok: 'Ekle' }).then((t) => {
+        if (t?.trim()) setShapes((s) => [...s, { ...b, text: t.trim() }])
+      })
       return
     }
     if (!draft) return

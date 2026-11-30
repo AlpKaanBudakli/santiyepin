@@ -6,6 +6,7 @@ import { SyncBadge } from './Account'
 import { trCompare } from './util'
 import { ReportButton } from './Report'
 import { getSyncState } from './sync'
+import { Typeahead } from './Suggest'
 
 /** Taşeronlar: iletişim bilgisi, açık iş sayısı ve kendine özel rapor. */
 export function SubsScreen() {
@@ -86,10 +87,12 @@ export function SubsScreen() {
             }}
           >
             <input autoFocus={adding} value={name} onChange={(e) => setName(e.target.value)} placeholder="Firma / ekip adı" aria-label="Taşeron adı" data-testid="sub-name" />
+            {subs.some((x) => x.name.toLocaleLowerCase('tr') === name.trim().toLocaleLowerCase('tr')) && <p className="warn-text small-text">“{name.trim()}” zaten listede.</p>}
             <div className="inline-add no-margin">
               <input value={trade} onChange={(e) => setTrade(e.target.value)} placeholder="Branş (alçı, elektrik…)" aria-label="Branş" />
               <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Telefon" inputMode="tel" aria-label="Telefon" />
             </div>
+            <Typeahead kind="trade" value={trade} onPick={setTrade} min={1} />
             <button className="btn primary" disabled={!name.trim()} data-testid="sub-add">
               Ekle
             </button>
@@ -181,6 +184,7 @@ function SubEdit({ sub, onDone }: { sub: Sub; onDone: () => void }) {
     <div className="add-form">
       <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Taşeron adı" />
       <input value={trade} onChange={(e) => setTrade(e.target.value)} placeholder="Branş" aria-label="Branş" />
+      {trade.trim() !== (sub.trade ?? '') && <Typeahead kind="trade" value={trade} onPick={setTrade} min={1} />}
       <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Telefon" inputMode="tel" aria-label="Telefon" />
       <div className="inline-add no-margin">
         <button

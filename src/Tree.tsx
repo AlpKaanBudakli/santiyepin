@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { createUnits, deleteUnit, patch, unitDeleteImpact, type Unit } from './db'
 import { loadPref, savePref, type AllData } from './data'
+import { Typeahead } from './Suggest'
+import { askText } from './Ask'
 
 /** Yapı ağacı: iç içe açılan bölümler. Her açık bölümün en altında kendi "bölüm ekle" satırı vardır. */
 export function Tree({ data, rootId, rootLabel }: { data: AllData; rootId: string; rootLabel: string }) {
@@ -23,7 +25,7 @@ export function Tree({ data, rootId, rootLabel }: { data: AllData; rootId: strin
       {data.kids(rootId).map((u) => (
         <Node key={u.id} u={u} depth={0} data={data} open={open} toggle={toggle} adding={adding} setAdding={setAdding} expand={expand} />
       ))}
-      <AddRow parentId={rootId} label={rootLabel} depth={0} adding={adding} setAdding={setAdding} expand={expand} />
+      <AddRow parentId={rootId} siblings={data.kids(rootId).map((k) => k.name)} label={rootLabel} depth={0} adding={adding} setAdding={setAdding} expand={expand} />
     </div>
   )
 }
@@ -66,7 +68,7 @@ function Node({ u, depth, data, open, toggle, adding, setAdding, expand }: NodeP
             <button
               onClick={async () => {
                 setMenu(false)
-                const n = prompt('Yeni ad?', u.name)?.trim()
+                const n = (await askText({ title: 'Bölümün yeni adı', initial: u.name, kind: 'unit' }))?.trim()
                 if (n) await patch<Unit>('units', u.id, { name: n })
               }}
             >
@@ -92,7 +94,7 @@ function Node({ u, depth, data, open, toggle, adding, setAdding, expand }: NodeP
           {kids.map((k) => (
             <Node key={k.id} u={k} depth={depth + 1} data={data} open={open} toggle={toggle} adding={adding} setAdding={setAdding} expand={expand} />
           ))}
-          <AddRow parentId={u.id} label={`${u.name} içine bölüm ekle`} depth={depth + 1} adding={adding} setAdding={setAdding} expand={expand} />
+          <AddRow parentId={u.id} siblings={kids.map((k) => k.name)} label={`${u.name} içine bölüm ekle`} depth={depth + 1} adding={adding} setAdding={setAdding} expand={expand} />
         </div>
       )}
     </div>
@@ -101,6 +103,7 @@ function Node({ u, depth, data, open, toggle, adding, setAdding, expand }: NodeP
 
 function AddRow({
   parentId,
+  siblings,
   label,
   depth,
   adding,
@@ -108,6 +111,7 @@ function AddRow({
   expand,
 }: {
   parentId: string
+  siblings: string[]
   label: string
   depth: number
   adding: string | null
@@ -142,6 +146,7 @@ function AddRow({
         aria-label="Bölüm adı"
         data-testid="layer-name"
       />
+      <Typeahead kind="unit" value={text} onPick={setText} siblings={[...siblings, ...text.split(',').map((x) => x.trim()).filter(Boolean)]} exclude={siblings} multi min={1} />
       <small className="muted">Birden fazla eklemek için virgülle ayır.</small>
       <div className="inline-add no-margin">
         <button className="btn primary grow" onClick={() => void save()} data-testid="layer-save">

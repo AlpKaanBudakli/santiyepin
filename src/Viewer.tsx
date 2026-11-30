@@ -4,6 +4,7 @@ import { openPdfBlob, type PdfDoc } from './pdf'
 import type { MarkKind, Markup } from './db'
 import { STAMPS, arrowHead, dashArray, bbox, cloudPath, textWidth, type ShapeData } from './shapes'
 import { fetchSheetFile } from './sync'
+import { askText } from './Ask'
 
 export interface ViewerHandle {
   focus: (x: number, y: number) => void
@@ -638,8 +639,11 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
         return
       }
       if (d.kind === 'text') {
-        const t = prompt('Metin?')?.trim()
-        if (t) pr.onMarkDone?.({ kind: 'text', pts: d.pts, text: t, size: 16 * screen * ((pr.tool?.width ?? 3) >= 5 ? 1.5 : 1) })
+        const size = 16 * screen * ((pr.tool?.width ?? 3) >= 5 ? 1.5 : 1)
+        const at = d.pts
+        void askText({ title: 'Metin', kind: 'mark', ok: 'Ekle' }).then((t) => {
+          if (t?.trim()) pr.onMarkDone?.({ kind: 'text', pts: at, text: t.trim(), size })
+        })
         return
       }
       if (d.kind === 'pen' || d.kind === 'area' ? d.pts.length < (d.kind === 'area' ? 6 : 4) : Math.hypot((d.pts[2] - d.pts[0]) * M.pw * M.s, (d.pts[3] - d.pts[1]) * M.ph * M.s) < 6) return

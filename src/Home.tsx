@@ -9,6 +9,7 @@ import { WeatherLine } from './Weather'
 import { trCompare } from './util'
 import { placeLabel } from './PinList'
 import { AddPinFab, BottomNav, CloudButton, chooseProject, currentProjectId, GuestBanner, GuestNudge, KIND_ICON, KIND_LABEL, PlanPicker, PlanThumb, openCount, projectSheets, useGlobalSearch, type SearchHit } from './Shell'
+import { askText } from './Ask'
 
 export function Home() {
   const data = useAll()
@@ -564,7 +565,7 @@ function ProjectSwitcher({
             <button
               className="btn grow"
               onClick={async () => {
-                const n = prompt('Projenin yeni adı?', current.name)?.trim()
+                const n = (await askText({ title: 'Projenin yeni adı', initial: current.name }))?.trim()
                 if (n) await patch<Unit>('units', current.id, { name: n })
               }}
             >
