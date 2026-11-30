@@ -1139,3 +1139,7 @@ body { -webkit-font-smoothing: antialiased; }
 .trash-list .row { align-items: center; gap: 10px; }
 .trash-ic { width: 34px; height: 34px; border-radius: 10px; background: var(--soft); display: flex; align-items: center; justify-content: center; color: var(--text-2); flex: none; }
 .trash-list small.block { display: block; margin-top: 2px; }
+.trash-actions { display: flex; justify-content: flex-end; margin: -4px 0 10px; }
+.trash-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+.trash-del { color: var(--muted); }
+.trash-del:hover { color: #c92a2a; background: var(--late-bg); }

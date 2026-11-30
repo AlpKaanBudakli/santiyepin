@@ -818,6 +818,34 @@ export async function restoreDeleted(at: string): Promise<number> {
   return n
 }
 
+/** Kalıcı silinenlerin işareti: çöp kutusunda görünmez, geri alınamaz */
+export const PURGED_AT = '1970-01-01T00:00:00.000Z'
+
+/**
+ * Çöp kutusundan kalıcı siler: verilen silme işlemlerinin kayıtları geri alınamaz hale gelir,
+ * dosya kopyaları cihazdan silinir. Bulutta silinecek dosyalar döner.
+ */
+export async function purgeDeleted(ats: string[]) {
+  const set = new Set(ats)
+  const hit = (r: { deleted_at: string | null }) => !!r.deleted_at && set.has(r.deleted_at)
+  const sheets = await db.sheets.filter(hit).toArray()
+  const docs = await db.docs.filter(hit).toArray()
+  const pins = await db.pins.filter(hit).toArray()
+  const photos = pins.map((p) => ({ owner: p.owner_id, ids: [...p.photo_ids, ...(p.close_photo_ids ?? [])] }))
+  const t = nowIso()
+  await db.transaction('rw', [...TRASH_TABLES.map((x) => tableOf(x)), db.files, db.outbox], async () => {
+    await db.files.bulkDelete([...sheets.map((s) => s.id), ...docs.map((d) => d.id), ...photos.flatMap((p) => p.ids)])
+    for (const name of TRASH_TABLES) {
+      const rows = (await tableOf(name).filter(hit).toArray()) as { id: string }[]
+      for (const r of rows) {
+        await tableOf(name).update(r.id, { deleted_at: PURGED_AT, updated_at: t })
+        await mark(name, r.id)
+      }
+    }
+  })
+  return { sheets, docs: docs.filter((d) => d.kind === 'file'), photos }
+}
+
 /** Süresi dolan silinmişlerin cihazdaki dosya kopyalarını temizler; bulutta silinecek dosya yollarını döndürür */
 export async function expiredTrash(sinceIso: string | null) {
   const cutoff = new Date(Date.now() - TRASH_DAYS * 864e5).toISOString()

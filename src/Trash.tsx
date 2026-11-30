@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { TRASH_DAYS, db, restoreDeleted } from './db'
 import { Icon, type IconName } from './Icon'
 import { CloudButton } from './Shell'
-import { canEditOwner, useSync } from './sync'
+import { canEditOwner, purgeNow, useSync } from './sync'
+import { askConfirm } from './Ask'
 
 /*
  * Çöp kutusu: son 30 günde silinenler. Her satır bir silme işlemidir;
@@ -108,6 +109,26 @@ export function TrashScreen() {
         <p className="muted small-text trash-note">
           Silinenler {TRASH_DAYS} gün burada bekler; “Geri al” deyince birlikte silinen her şeyiyle eski yerine döner. Süresi dolanlar kalıcı olarak silinir ve yer açılır.
         </p>
+        {list && list.some((e) => canEditOwner(e.owner, sync)) && (
+          <div className="trash-actions">
+            <button
+              className="btn small danger"
+              onClick={async () => {
+                const mine = list.filter((e) => canEditOwner(e.owner, sync))
+                const n = mine.reduce((a, e) => a + e.count, 0)
+                if (!(await askConfirm({ title: 'Çöp kutusu boşaltılsın mı?', message: `${mine.length} silme işlemi (toplam ${n} öğe) kalıcı olarak silinir ve dosyaları buluttan kaldırılır. Bu işlem geri alınamaz.`, ok: 'Kalıcı olarak sil', danger: true }))) return
+                setBusy('*')
+                await purgeNow([...new Set(mine.map((e) => e.at))])
+                setBusy(null)
+                setDone('Çöp kutusu boşaltıldı.')
+              }}
+              disabled={busy === '*'}
+              data-testid="trash-empty"
+            >
+              <Icon name="trash" size={16} /> Çöp kutusunu boşalt
+            </button>
+          </div>
+        )}
         {done && <div className="ok-text">{done}</div>}
         {list === undefined ? null : list.length === 0 ? (
           <div className="empty-state">
@@ -133,6 +154,24 @@ export function TrashScreen() {
                       {ago(e.at)} silindi{e.count > 1 ? ` · içindekilerle ${e.count} öğe` : ''} · {left(e.at)} gün sonra kalıcı silinir
                     </small>
                   </span>
+                  {can && (
+                    <button
+                      className="icon-btn trash-del"
+                      aria-label="Kalıcı olarak sil"
+                      title="Kalıcı olarak sil"
+                      disabled={busy === e.at}
+                      onClick={async () => {
+                        if (!(await askConfirm({ title: `“${e.name}” kalıcı olarak silinsin mi?`, message: `${e.count > 1 ? `İçindekilerle birlikte ${e.count} öğe` : 'Bu öğe'} kalıcı olarak silinir. Bu işlem geri alınamaz.`, ok: 'Kalıcı olarak sil', danger: true }))) return
+                        setBusy(e.at)
+                        await purgeNow([e.at])
+                        setBusy(null)
+                        setDone(`“${e.name}” kalıcı olarak silindi.`)
+                      }}
+                      data-testid="trash-purge"
+                    >
+                      <Icon name="trash" size={17} />
+                    </button>
+                  )}
                   {can && (
                     <button
                       className="btn small"

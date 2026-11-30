@@ -1,7 +1,7 @@
 import { createClient, type Session } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
 import { SUPABASE_KEY, SUPABASE_URL } from './config'
-import { db, expiredTrash, type Doc, type FileRow, type Sheet } from './db'
+import { db, expiredTrash, purgeDeleted, type Doc, type FileRow, type Sheet } from './db'
 import { scopeAllows, type ModuleKey, type Scope } from './scopes'
 
 /* ---------- "Beni hatırla": oturum kalıcı mı, yalnızca bu açılışlık mı ---------- */
@@ -571,6 +571,25 @@ async function pull(uid: string) {
 let running = false
 let again = false
 
+/** Kendi dosyalarını buluttan siler (çöp kutusu temizliği) */
+async function removeCloud(uid: string, x: { sheets: { id: string; owner_id: string }[]; docs: { id: string; owner_id: string }[]; photos: { owner: string; ids: string[] }[] }) {
+  const mine = (o: string) => o === uid || o === 'local'
+  const rm = async (bucket: string, paths: string[]) => {
+    for (let i = 0; i < paths.length; i += 100) await supabase.storage.from(bucket).remove(paths.slice(i, i + 100))
+  }
+  await rm('sheets', x.sheets.filter((s) => mine(s.owner_id)).map((s) => `${uid}/${s.id}.pdf`))
+  await rm('docs', x.docs.filter((d) => mine(d.owner_id)).map((d) => `${uid}/${d.id}`))
+  await rm('photos', x.photos.filter((p) => mine(p.owner)).flatMap((p) => p.ids.map((id) => `${uid}/${id}.jpg`)))
+}
+
+/** Çöp kutusundan kalıcı sil (bir ya da birkaç silme işlemi) */
+export async function purgeNow(ats: string[]) {
+  const x = await purgeDeleted(ats)
+  const uid = uidOf()
+  if (uid && navigator.onLine) await removeCloud(uid, x).catch(() => undefined)
+  syncSoon(300)
+}
+
 let trashDone = false
 /** Çöp kutusunda süresi (30 gün) dolanların dosyalarını cihazdan ve buluttan kalıcı olarak siler. Oturum başına bir kez. */
 export async function purgeTrash(uid: string | null) {
@@ -579,15 +598,7 @@ export async function purgeTrash(uid: string | null) {
   try {
     const since = (await db.settings.get('trashPurgedTo'))?.value as string | undefined
     const x = await expiredTrash(since ?? null)
-    if (uid) {
-      const mine = (o: string) => o === uid || o === 'local'
-      const rm = async (bucket: string, paths: string[]) => {
-        for (let i = 0; i < paths.length; i += 100) await supabase.storage.from(bucket).remove(paths.slice(i, i + 100))
-      }
-      await rm('sheets', x.sheets.filter((s) => mine(s.owner_id)).map((s) => `${uid}/${s.id}.pdf`))
-      await rm('docs', x.docs.filter((d) => mine(d.owner_id)).map((d) => `${uid}/${d.id}`))
-      await rm('photos', x.photos.filter((p) => mine(p.owner)).flatMap((p) => p.ids.map((id) => `${uid}/${id}.jpg`)))
-    }
+    if (uid) await removeCloud(uid, x)
     await db.settings.put({ key: 'trashPurgedTo', value: x.cutoff })
   } catch {
     trashDone = false // sonra tekrar denenir
