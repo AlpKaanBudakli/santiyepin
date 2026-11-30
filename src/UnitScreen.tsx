@@ -561,20 +561,17 @@ export function UnitScreen({ unitId, initialTab }: { unitId: string; initialTab?
             setTab('tablo')
           }
           return (
-            <div className="stats" data-testid="stats">
-              <button className="stat" onClick={() => toTable('kayit')} aria-label="İlerleme tablosunu aç">
-                <b>{pr == null ? '—' : `%${pr}`}</b>
-                <small>İlerleme ›</small>
+            <div className="stats-line" data-testid="stats" title={kids.length ? 'Bu bölüm ve altındakilerin toplamı' : undefined}>
+              <button onClick={() => toTable('kayit')} aria-label="İlerleme tablosunu aç">
+                <b>{pr == null ? '—' : `%${pr}`}</b> <small>ilerleme</small>
               </button>
-              <button className="stat" onClick={() => toTable('test')} aria-label="Test tablosunu aç">
-                <b>{A.tTotal ? `${A.tDone}/${A.tTotal}` : '—'}</b>
-                <small>Test onayı ›</small>
+              <button onClick={() => toTable('test')} aria-label="Test tablosunu aç">
+                <small>test</small> <b>{A.tTotal ? `${A.tDone}/${A.tTotal}` : '—'}</b>
               </button>
-              <button className="stat" onClick={() => setTab('eksik')} aria-label="Eksikleri aç">
-                <b>
-                  <span className="dot st-kirmizi" /> {t.red} <span className="dot st-sari" /> {t.yellow} <span className="dot st-yesil" /> {t.green}
-                </b>
-                <small>Eksikler ›</small>
+              <button onClick={() => setTab('eksik')} aria-label="Eksikleri aç" className="sl-pins">
+                <span className="gc sm st-kirmizi">{t.red}</span>
+                <span className="gc sm st-sari">{t.yellow}</span>
+                <span className="gc sm st-yesil">{t.green}</span>
               </button>
             </div>
           )

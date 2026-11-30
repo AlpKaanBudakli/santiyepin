@@ -1107,3 +1107,12 @@ body { -webkit-font-smoothing: antialiased; }
 .btn.full { width: 100%; margin-bottom: 12px; }
 :root[data-theme="dark"] .due.late { color: var(--late-ink); }
 :root[data-theme="dark"] .notice.late { border-color: #6b2b28; }
+
+/* ---------- Bölüm özeti: tek ince satır ---------- */
+.stats-line { display: flex; align-items: stretch; background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; overflow: hidden; }
+.stats-line button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 9px 6px; background: none; border: 0; font: inherit; color: var(--ink); cursor: pointer; white-space: nowrap; }
+.stats-line button + button { border-left: 1px solid var(--line); }
+.stats-line button:hover { background: var(--soft); }
+.stats-line b { font-size: 1rem; }
+.stats-line small { color: var(--muted); font-size: .8rem; }
+.stats-line .sl-pins { gap: 4px; }

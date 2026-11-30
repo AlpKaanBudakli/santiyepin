@@ -352,10 +352,10 @@ function LayersPanel({
 
         <h4 className="section-label">EKSİKLER</h4>
         <div className="lrow">
-          <button className={`eye${vis.pins ? ' on' : ''}`} onClick={() => setVis({ ...vis, pins: !vis.pins })} aria-label={vis.pins ? 'Pimleri gizle' : 'Pimleri göster'} data-testid="eye-pins">
+          <button className={`eye${vis.pins ? ' on' : ''}`} onClick={() => setVis({ ...vis, pins: !vis.pins })} aria-label={vis.pins ? 'Eksikleri gizle' : 'Eksikleri göster'} data-testid="eye-pins">
             <Eye on={vis.pins} />
           </button>
-          <span className="grow">Pimler</span>
+          <span className="grow">Eksikler</span>
           <small className="muted">{pinCount}</small>
         </div>
 

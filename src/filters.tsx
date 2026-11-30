@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { alive, awaitingApproval, db, isOverdue, type Pin } from './db'
 import { trCompare, todayStr } from './util'
@@ -10,13 +11,13 @@ export interface PinFilter {
 }
 
 export const STATUS_FILTERS: { v: StatusFilter; label: string; dot?: string }[] = [
+  { v: 'hepsi', label: 'Hepsi' },
   { v: 'acik', label: 'Bitmeyen' },
   { v: 'kirmizi', label: 'Açık', dot: 'st-kirmizi' },
   { v: 'sari', label: 'Devam', dot: 'st-sari' },
   { v: 'yesil', label: 'Bitti', dot: 'st-yesil' },
   { v: 'gecikmis', label: 'Gecikmiş' },
   { v: 'onay', label: 'Onay bekleyen' },
-  { v: 'hepsi', label: 'Hepsi' },
 ]
 
 export function applyFilter(pins: Pin[], f: PinFilter): Pin[] {
@@ -47,9 +48,22 @@ export function FilterBar({ value, onChange, pins }: { value: PinFilter; onChang
   const list = subs.filter((s) => used.has(s.id) || s.id === value.sub).sort((a, b) => trCompare(a.name, b.name))
   const count = (v: StatusFilter) => applyFilter(pins, { ...value, status: v }).length
   const showSubs = list.length > 0 || used.has(null)
+  const row = useRef<HTMLDivElement>(null)
+  // Seçili çip kaydırma alanının dışında kalmasın: neyin gösterildiği hep görünsün
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      const el = row.current
+      const on = el?.querySelector<HTMLElement>('.chip.on:not(select)')
+      if (!el || !on) return
+      const r = el.getBoundingClientRect()
+      const c = on.getBoundingClientRect()
+      if (c.left < r.left || c.right > r.right) el.scrollLeft += c.left - r.left - (r.width - c.width) / 2
+    })
+    return () => cancelAnimationFrame(id)
+  }, [value.status, pins.length])
   return (
     <div className="filterbar">
-      <div className="filters flush">
+      <div className="filters flush" ref={row}>
         {showSubs && (
           <select
             className={`chip chip-select${value.sub ? ' on' : ''}`}

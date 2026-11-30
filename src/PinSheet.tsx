@@ -97,7 +97,7 @@ function useSuggestions(owner: string) {
       if (t) titleCount.set(t, (titleCount.get(t) ?? 0) + 1)
       if (p.subcontractor_id) subCount.set(p.subcontractor_id, (subCount.get(p.subcontractor_id) ?? 0) + 1)
     }
-    const titles = [...titleCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map((x) => x[0])
+    const titles = [...titleCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 400).map((x) => x[0])
     const subsSorted = [...subs].sort((a, b) => (subCount.get(b.id) ?? 0) - (subCount.get(a.id) ?? 0) || trCompare(a.name, b.name))
     return { titles, subs: subsSorted }
   }, [owner])
@@ -165,7 +165,15 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
   const subs = sug?.subs ?? []
   const shownSubs = allSubs ? subs : subs.slice(0, 6)
   const overdue = isOverdue(pin)
-  const titleChips = (sug?.titles ?? []).filter((t) => t !== title.trim()).slice(0, 6)
+  // Önceki başlıklar yalnızca yazmaya başlayınca, eşleşenler olarak çıkar
+  const typed = title.trim().toLocaleLowerCase('tr')
+  const titleChips =
+    typed.length >= 2 && title.trim() !== (pin.title ?? '').trim()
+      ? (sug?.titles ?? [])
+          .filter((t) => t.toLocaleLowerCase('tr') !== typed && t.toLocaleLowerCase('tr').includes(typed))
+          .sort((a, b) => Number(!b.toLocaleLowerCase('tr').startsWith(typed)) - Number(!a.toLocaleLowerCase('tr').startsWith(typed)))
+          .slice(0, 5)
+      : []
 
   return (
     <div className="sheet-back" onClick={onClose}>
@@ -400,7 +408,7 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
             }
           }}
         >
-          Pimi sil
+          Eksiği sil
         </button>}
       </div>
     </div>
