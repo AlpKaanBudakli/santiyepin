@@ -28,6 +28,7 @@ import {
   type Unit,
 } from './db'
 import { inspectPdf } from './pdf'
+import { AlignScreen, carried, previousRevision, sizeChanged } from './Align'
 import { fmtSize, trCompare } from './util'
 import { SyncBadge } from './Account'
 
@@ -51,6 +52,8 @@ function Sheets({ unit }: { unit: Unit }) {
   const revOf = useRef<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [align, setAlign] = useState<Sheet | null>(null)
+  const [checkable, setCheckable] = useState<Sheet | null>(null)
   const [showOld, setShowOld] = useState(false)
   const [menu, setMenu] = useState<string | null>(null)
 
@@ -76,11 +79,21 @@ function Sheets({ unit }: { unit: Unit }) {
       }
       const s = await addSheet(unit.id, code, f, r)
       const moved = (s as typeof s & { movedPins?: number }).movedPins ?? 0
+      setCheckable(null)
+      if (s.revision > 1) {
+        const c = await carried(s)
+        const prev = await previousRevision(s)
+        if (c.pins.length + c.marks.length > 0) {
+          setCheckable(s)
+          // Kağıt boyutu değiştiyse oransal taşıma kayar: kontrol ekranını hemen aç
+          if (prev && sizeChanged(prev, s)) setAlign(s)
+        }
+      }
       setMsg({
         ok: true,
         text:
           `“${code}” yüklendi` +
-          (s.revision > 1 ? ` (revizyon ${s.revision}; eskisi arşivde${moved ? `, ${moved} eksik yeni revizyona taşındı — yerlerini kontrol et` : ''})` : '') +
+          (s.revision > 1 ? ` (revizyon ${s.revision}; eskisi arşivde${moved ? `, ${moved} eksik yeni revizyona taşındı` : ''})` : '') +
           '.' +
           (r.renderMs > 4000 ? ' Bu pafta çok ağır, yavaş açılabilir; CAD’den sadeleştirilmiş çıktı almayı düşün.' : ''),
       })
@@ -105,7 +118,20 @@ function Sheets({ unit }: { unit: Unit }) {
         </button>
         <input ref={ref} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => void upload(e.target.files?.[0])} data-testid="pdf-input" />
       </div>
-      {msg && <div className={msg.ok ? 'ok-text' : 'err-text'}>{msg.text}</div>}
+      {msg && (
+        <div className={msg.ok ? 'ok-text' : 'err-text'}>
+          {msg.text}
+          {checkable && (
+            <>
+              {' '}
+              <button className="link-btn" onClick={() => setAlign(checkable)} data-testid="align-open">
+                Yerlerini kontrol et
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {align && <AlignScreen sheet={align} onClose={() => setAlign(null)} />}
       {all.length === 0 && (
         <p className="muted">
           AutoCAD’den aldığın tek sayfalık PDF’i yükle. Pafta üzerine dokunarak eksikleri işaretlersin.
@@ -129,6 +155,7 @@ function Sheets({ unit }: { unit: Unit }) {
               {menu === s.id && (
                 <div className="row-menu">
                   <button onClick={() => (setMenu(null), pick(s.code))}>Yeni revizyon yükle</button>
+                  {s.revision > 1 && <button onClick={() => (setMenu(null), setAlign(s))}>Önceki revizyona göre hizala</button>}
                   <button
                     onClick={async () => {
                       setMenu(null)
