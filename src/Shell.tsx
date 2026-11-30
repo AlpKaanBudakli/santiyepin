@@ -14,8 +14,9 @@ import { fmtSize, trCompare } from './util'
 
 /* ---------- Geçerli proje ---------- */
 
-export function currentProjectId(units: Pick<Unit, 'id' | 'parent_id'>[]): string | null {
-  const roots = units.filter((u) => !u.parent_id)
+/** Geçerli proje: seçili olan; seçim yoksa her ekranda aynı sırayla ilk proje (sıra no, sonra ad) */
+export function currentProjectId(units: Pick<Unit, 'id' | 'parent_id' | 'sort_order' | 'name'>[]): string | null {
+  const roots = units.filter((u) => !u.parent_id).sort((a, b) => a.sort_order - b.sort_order || trCompare(a.name, b.name))
   const pid = loadPref<string | null>('project', null)
   return (pid && roots.some((r) => r.id === pid) ? pid : roots[0]?.id) ?? null
 }

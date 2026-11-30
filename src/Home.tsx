@@ -6,7 +6,7 @@ import { Icon, StatusGlyph } from './Icon'
 import { createSampleProject } from './sample'
 import { TasksCard } from './Tasks'
 import { WeatherLine } from './Weather'
-import { AddPinFab, BottomNav, CloudButton, chooseProject, GuestBanner, GuestNudge, KIND_ICON, KIND_LABEL, PlanPicker, PlanThumb, openCount, projectSheets, useGlobalSearch, type SearchHit } from './Shell'
+import { AddPinFab, BottomNav, CloudButton, chooseProject, currentProjectId, GuestBanner, GuestNudge, KIND_ICON, KIND_LABEL, PlanPicker, PlanThumb, openCount, projectSheets, useGlobalSearch, type SearchHit } from './Shell'
 
 export function Home() {
   const data = useAll()
@@ -16,7 +16,8 @@ export function Home() {
   const [picker, setPicker] = useState<'add' | 'open' | null>(null)
   const [q, setQ] = useState('')
   const projects = data?.kids(null) ?? []
-  const project = data ? ((pid && data.byId.get(pid) && !data.byId.get(pid)!.parent_id ? data.byId.get(pid) : projects[0]) ?? null) : null
+  // Kenar menüyle aynı kural: seçili proje, yoksa aynı sıradaki ilk proje
+  const project = data ? ((pid && data.byId.get(pid) && !data.byId.get(pid)!.parent_id ? data.byId.get(pid) : data.byId.get(currentProjectId(projects) ?? '')) ?? null) : null
   const hits = useGlobalSearch(data, project?.id ?? null, q)
   useEffect(() => {
     const on = () => setPid(loadPref<string | null>('project', null))
