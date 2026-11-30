@@ -1042,3 +1042,12 @@ body { -webkit-font-smoothing: antialiased; }
 .op-row { display: flex; align-items: center; gap: 6px; padding: 8px 2px; color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--line); font-size: .92rem; }
 .open-places li:last-child .op-row { border-bottom: 0; }
 .op-row svg { color: var(--muted); flex: none; }
+
+/* ---------- Pafta adı paneli ---------- */
+.name-form { display: flex; flex-direction: column; gap: 10px; }
+.name-form input { width: 100%; }
+.name-form p { margin: 0; font-size: .88rem; }
+.info-text { background: var(--info-bg); color: var(--ink); padding: 8px 10px; border-radius: 10px; }
+.warn-text { background: color-mix(in srgb, #f59f00 18%, transparent); color: var(--ink); padding: 8px 10px; border-radius: 10px; }
+.name-form .row-btns { display: flex; gap: 8px; }
+.name-form .row-btns .btn { flex: 1; }

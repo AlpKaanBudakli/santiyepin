@@ -28,6 +28,7 @@ import {
   type Unit,
 } from './db'
 import { inspectPdf } from './pdf'
+import { BottomSheet } from './Files'
 import { AlignScreen, carried, previousRevision, sizeChanged } from './Align'
 import { fmtSize, trCompare } from './util'
 import { SyncBadge } from './Account'
@@ -62,6 +63,13 @@ function Sheets({ unit }: { unit: Unit }) {
     ref.current?.click()
   }
 
+  const [naming, setNaming] = useState<{ f: File; r: InspectOk } | null>(null)
+
+  const reset = () => {
+    revOf.current = null
+    if (ref.current) ref.current.value = ''
+  }
+
   const upload = async (f: File | undefined) => {
     if (!f) return
     setBusy(true)
@@ -70,13 +78,23 @@ function Sheets({ unit }: { unit: Unit }) {
       const r = await inspectPdf(f)
       if (!r.ok) {
         setMsg({ ok: false, text: r.error })
+        reset()
         return
       }
-      let code = revOf.current
-      if (!code) {
-        const guess = f.name.replace(/\.pdf$/i, '').trim() || 'Pafta'
-        code = prompt('Pafta adı? (örn. A-101 Zemin Kat Mimari)', guess)?.trim() || guess
-      }
+      // Menüden "Yeni revizyon yükle" dendiyse ad zaten belli; yoksa adı sor
+      if (revOf.current) await commit(f, r, revOf.current)
+      else setNaming({ f, r })
+    } catch {
+      setMsg({ ok: false, text: 'PDF okunamadı.' })
+      reset()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const commit = async (f: File, r: InspectOk, code: string) => {
+    setBusy(true)
+    try {
       const s = await addSheet(unit.id, code, f, r)
       const moved = (s as typeof s & { movedPins?: number }).movedPins ?? 0
       setCheckable(null)
@@ -101,8 +119,7 @@ function Sheets({ unit }: { unit: Unit }) {
       setMsg({ ok: false, text: 'Yükleme başarısız. Cihazda yer kalmamış olabilir.' })
     } finally {
       setBusy(false)
-      revOf.current = null
-      if (ref.current) ref.current.value = ''
+      reset()
     }
   }
 
@@ -132,6 +149,21 @@ function Sheets({ unit }: { unit: Unit }) {
         </div>
       )}
       {align && <AlignScreen sheet={align} onClose={() => setAlign(null)} />}
+      {naming && (
+        <NameSheet
+          fileName={naming.f.name}
+          codes={[...new Set((sheets ?? []).filter((x) => x.is_current).map((x) => x.code))]}
+          onCancel={() => {
+            setNaming(null)
+            reset()
+          }}
+          onSave={(code) => {
+            const n = naming
+            setNaming(null)
+            void commit(n.f, n.r, code)
+          }}
+        />
+      )}
       {all.length === 0 && (
         <p className="muted">
           AutoCAD’den aldığın tek sayfalık PDF’i yükle. Pafta üzerine dokunarak eksikleri işaretlersin.
@@ -200,6 +232,49 @@ function Sheets({ unit }: { unit: Unit }) {
         </>
       )}
     </section>
+  )
+}
+
+type InspectOk = Extract<Awaited<ReturnType<typeof inspectPdf>>, { ok: true }>
+
+/** Yeni pafta adı: dosya adıyla dolu gelir; aynı ad varsa revizyon olacağını söyler. */
+function NameSheet({ fileName, codes, onCancel, onSave }: { fileName: string; codes: string[]; onCancel: () => void; onSave: (code: string) => void }) {
+  const base = fileName.replace(/\.pdf$/i, '').trim() || 'Pafta'
+  const [name, setName] = useState(base)
+  const code = name.trim() || base
+  const same = codes.find((c) => c === code)
+  const near = same ? undefined : codes.find((c) => c.toLocaleLowerCase('tr').replace(/\s+/g, ' ') === code.toLocaleLowerCase('tr').replace(/\s+/g, ' '))
+  return (
+    <BottomSheet title="Pafta adı" onClose={onCancel} testid="name-sheet">
+      <form
+        className="name-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          onSave(code)
+        }}
+      >
+        <input autoFocus value={name} placeholder={base} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.currentTarget.select()} data-testid="sheet-name" />
+        {same ? (
+          <p className="info-text" data-testid="rev-note">
+            Bu adla bir pafta zaten var. <b>Revizyon olarak yüklenecek</b>; eskisi arşive gider, eksikler yenisine taşınır.
+          </p>
+        ) : near ? (
+          <p className="warn-text">
+            “{near}” ile neredeyse aynı. Aynı paftanın revizyonuysa adı birebir aynı yaz; yoksa yeni pafta olarak eklenir.
+          </p>
+        ) : (
+          <p className="muted small-text">Yeni pafta olarak eklenecek. Adını sonra da değiştirebilirsin.</p>
+        )}
+        <div className="row-btns">
+          <button type="button" className="btn" onClick={onCancel}>
+            Vazgeç
+          </button>
+          <button className="btn primary" data-testid="sheet-name-save">
+            {same ? 'Revizyon olarak kaydet' : 'Kaydet'}
+          </button>
+        </div>
+      </form>
+    </BottomSheet>
   )
 }
 
