@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
-import { awaitingApproval, createUnit, deleteUnit, patch, unitDeleteImpact, type Unit } from './db'
+import { awaitingApproval, createUnit, deleteUnit, patch, unitDeleteImpact, type Pin, type Unit } from './db'
 import { loadPref, savePref, useAll, type AllData } from './data'
 import { canEditOwner, canSeeOwner, useSync, type SyncState } from './sync'
 import { Icon, StatusGlyph } from './Icon'
 import { createSampleProject } from './sample'
 import { TasksCard } from './Tasks'
 import { WeatherLine } from './Weather'
+import { trCompare } from './util'
+import { placeLabel } from './PinList'
 import { AddPinFab, BottomNav, CloudButton, chooseProject, currentProjectId, GuestBanner, GuestNudge, KIND_ICON, KIND_LABEL, PlanPicker, PlanThumb, openCount, projectSheets, useGlobalSearch, type SearchHit } from './Shell'
 
 export function Home() {
@@ -288,11 +290,51 @@ function TodayCard({ data, projectId, ro }: { data: AllData; projectId: string; 
           <small className="muted">
             %{pct} kapandı · bu hafta {opened} yeni, {closed} kapanan
           </small>
+          <OpenPlaces data={data} projectId={projectId} pins={pins} />
         </>
       ) : (
         !alerts.length && <p className="muted small-text no-margin">Henüz eksik yok. “+ Eksik” ile bir plana ilk eksiği işaretle.</p>
       )}
     </section>
+  )
+}
+
+/** Bitmeyen eksikler nerede: bölüm bölüm, en çok açığı olan üstte */
+function OpenPlaces({ data, projectId, pins }: { data: AllData; projectId: string; pins: Pin[] }) {
+  const by = new Map<string, { r: number; y: number }>()
+  for (const p of pins) {
+    if (p.status === 'yesil') continue
+    const uid = data.pinUnit(p)
+    if (!uid) continue
+    const c = by.get(uid) ?? { r: 0, y: 0 }
+    if (p.status === 'kirmizi') c.r++
+    else c.y++
+    by.set(uid, c)
+  }
+  if (!by.size) return null
+  const list = [...by.entries()].sort((a, b) => b[1].r - a[1].r || b[1].y - a[1].y || trCompare(placeLabel(data, a[0], projectId), placeLabel(data, b[0], projectId)))
+  const MAX = 5
+  return (
+    <div className="open-places" data-testid="open-places">
+      <small className="muted">Bitmeyen eksikler nerede?</small>
+      <ul>
+        {list.slice(0, MAX).map(([uid, c]) => (
+          <li key={uid}>
+            <a href={`#/u/${uid}/eksik`} className="op-row">
+              <span className="grow ellipsis">{placeLabel(data, uid, projectId) || data.byId.get(uid)?.name}</span>
+              {c.r > 0 && <span className="gc st-kirmizi">{c.r}</span>}
+              {c.y > 0 && <span className="gc st-sari">{c.y}</span>}
+              <Icon name="chevron" size={14} />
+            </a>
+          </li>
+        ))}
+      </ul>
+      {list.length > MAX && (
+        <a className="link-btn" href={`#/e/${projectId}/acik`}>
+          Tüm bölümler ({list.length}) ›
+        </a>
+      )}
+    </div>
   )
 }
 

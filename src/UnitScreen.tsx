@@ -420,16 +420,19 @@ function Logs({ unit }: { unit: Unit }) {
 
 type Tab = 'plan' | 'eksik' | 'test' | 'kayit' | 'alt' | 'tablo'
 
-export function UnitScreen({ unitId }: { unitId: string }) {
+export function UnitScreen({ unitId, initialTab }: { unitId: string; initialTab?: string | null }) {
   const unit = useLiveQuery(async () => (await db.units.get(unitId)) ?? null, [unitId])
   const data = useAll()
   const sync = useSync()
   const [tblGroup, setTblGroup] = useState<'genel' | 'test' | 'kayit' | undefined>(undefined)
   const agg = useMemo(() => (data ? makeAggregator(data) : null), [data])
   const [tab, setTabState] = useState<Tab>(() => {
-    const t = loadPref<Tab>('tab', 'plan')
+    const t = (initialTab as Tab | null) ?? loadPref<Tab>('tab', 'plan')
     return t === 'alt' ? 'plan' : t
   })
+  useEffect(() => {
+    if (initialTab) setTabState(initialTab as Tab)
+  }, [initialTab, unitId])
   const [kidsEdit, setKidsEdit] = useState(false)
   const setTab = (t: Tab) => {
     setTabState(t)

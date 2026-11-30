@@ -43,7 +43,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { err: Error | nu
 
 type Route =
   | { name: 'home' }
-  | { name: 'unit'; id: string }
+  | { name: 'unit'; id: string; tab: string | null }
   | { name: 'sheet'; id: string; pin: string | null }
   | { name: 'list'; id: string; filter: string; sub: string | null }
   | { name: 'subs' }
@@ -74,7 +74,7 @@ function parse(hash: string): Route {
   if (x) return { name: 'table', id: x[1] }
   const m = hash.match(/^#\/(u|s|e)\/([\w-]+)(?:\/([\w-]+))?(?:\/([\w-]+))?/)
   if (m?.[1] === 's') return { name: 'sheet', id: m[2], pin: m[3] ?? null }
-  if (m?.[1] === 'u') return { name: 'unit', id: m[2] }
+  if (m?.[1] === 'u') return { name: 'unit', id: m[2], tab: m[3] ?? null }
   if (m?.[1] === 'e') return { name: 'list', id: m[2], filter: m[3] ?? 'acik', sub: m[4] ?? null }
   return { name: 'home' }
 }
@@ -112,7 +112,7 @@ export function App() {
       ) : route.name === 'sheet' ? (
         <SheetScreen sheetId={route.id} pinId={route.pin} />
       ) : route.name === 'unit' ? (
-        <UnitScreen unitId={route.id} />
+        <UnitScreen unitId={route.id} initialTab={route.tab} />
       ) : route.name === 'list' ? (
         <PinListScreen projectId={route.id} filter={route.filter} sub={route.sub} />
       ) : route.name === 'table' ? (
