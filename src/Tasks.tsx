@@ -77,10 +77,13 @@ function QuickAdd({ projectId, compact, autoFocus }: { projectId: string; compac
       .map((l) => l.trim())
       .filter(Boolean)
     if (!lines.length) return
-    for (const l of lines) await addTask(projectId, l, due(), { important: star })
+    // Alanı hemen boşalt: kayıt sürerken yazılan bir sonraki iş silinmesin
+    const d = due()
+    const imp = star
     setText('')
     setStar(false)
     ref.current?.focus()
+    for (const l of lines) await addTask(projectId, l, d, { important: imp })
   }
   return (
     <form
@@ -442,6 +445,27 @@ export function TasksCard({ data, projectId, ro }: { data: AllData; projectId: s
   const shown = [...late, ...now].slice(0, 7)
   const more = late.length + now.length - shown.length
   const later = tasks.filter((t) => !t.done_at && !['gecikmis', 'bugun'].includes(bucketOf(t, today))).length
+  const [adding, setAdding] = useState(false)
+  const empty = !shown.length && !late.length && !later
+  // Boşken tek satır: kart yer kaplamasın
+  if (empty && !adding)
+    return (
+      <section className="card tasks-card tasks-empty" data-testid="tasks-card">
+        <a className="grow te-link" href="#/is" data-testid="tasks-all">
+          <Icon name="todo" size={18} />
+          <span>
+            <b>Yapılacaklar</b>
+            <small className="muted">{doneToday ? `Bugünkü ${doneToday} iş bitti 👏` : 'Bugün için iş yok'}</small>
+          </span>
+        </a>
+        {!ro && (
+          <button className="btn small" onClick={() => setAdding(true)} data-testid="task-open-add">
+            ＋ Ekle
+          </button>
+        )}
+        {undo.toast}
+      </section>
+    )
   return (
     <section className="card tasks-card" data-testid="tasks-card">
       <div className="today-head">
@@ -476,7 +500,7 @@ export function TasksCard({ data, projectId, ro }: { data: AllData; projectId: s
           {later > 0 ? `${later} iş ileri tarihli` : ''}
         </a>
       )}
-      {!ro && <QuickAdd projectId={projectId} compact />}
+      {!ro && <QuickAdd projectId={projectId} compact autoFocus={adding && empty} />}
       {undo.toast}
       {open && <TaskSheet task={open} data={data} ro={ro} onClose={() => setOpen(null)} />}
     </section>

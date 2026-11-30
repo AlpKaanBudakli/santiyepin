@@ -5,21 +5,44 @@ import { Icon } from './Icon'
 import { searchPlace, t0, useWeather, wxInfo, type Place, type Weather } from './weather'
 
 /** Bugün kartındaki hava satırı. Konum yoksa (düzenleyebiliyorsa) konum ekleme bağlantısı. */
-export function WeatherLine({ project, canEdit }: { project: Unit; canEdit: boolean }) {
+export function WeatherLine({ project, canEdit, compact }: { project: Unit; canEdit: boolean; compact?: boolean }) {
   const { w, err, busy, refresh } = useWeather(project.lat, project.lon)
   const [open, setOpen] = useState<'wx' | 'loc' | null>(null)
   const has = typeof project.lat === 'number' && typeof project.lon === 'number'
   if (!has)
     return canEdit ? (
       <>
-        <button className="wx-add" onClick={() => setOpen('loc')} data-testid="wx-add">
-          <Icon name="pin" size={16} /> Hava durumu için proje konumunu ekle
+        <button className={compact ? 'wx-chip add' : 'wx-add'} onClick={() => setOpen('loc')} data-testid="wx-add" title="Hava durumu için proje konumunu ekle">
+          <Icon name="pin" size={compact ? 14 : 16} /> {compact ? 'Hava durumu' : 'Hava durumu için proje konumunu ekle'}
         </button>
         {open === 'loc' && <LocationSheet project={project} onClose={() => setOpen(null)} />}
       </>
     ) : null
   const today = w?.daily[0]
   const info = w ? wxInfo(w.current.code, w.current.isDay) : null
+  const sheets = (
+    <>
+      {open === 'wx' && <WeatherSheet project={project} w={w} err={err} busy={busy} canEdit={canEdit} onRefresh={() => void refresh(true)} onLocation={() => setOpen('loc')} onClose={() => setOpen(null)} />}
+      {open === 'loc' && <LocationSheet project={project} onClose={() => setOpen(null)} />}
+    </>
+  )
+  if (compact)
+    return (
+      <>
+        <button className="wx-chip" onClick={() => setOpen('wx')} data-testid="wx-line" aria-label="Hava durumu ayrıntısı" title={info ? `${info.label} · ${project.place ?? 'Şantiye'}` : undefined}>
+          {w && info ? (
+            <>
+              <span aria-hidden="true">{info.icon}</span>
+              <b>{t0(w.current.temp)}</b>
+              <span className="wx-chip-label">{info.label}</span>
+            </>
+          ) : (
+            <span className="muted">{busy ? 'Hava…' : err || !navigator.onLine ? 'Hava yok' : 'Hava…'}</span>
+          )}
+        </button>
+        {sheets}
+      </>
+    )
   return (
     <>
       <button className="wx-line" onClick={() => setOpen('wx')} data-testid="wx-line" aria-label="Hava durumu ayrıntısı">

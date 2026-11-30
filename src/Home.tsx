@@ -139,14 +139,6 @@ export function Home() {
                 </div>
               </div>
             )}
-            <a className="tree-link ga-tree" href="#/y" data-testid="tree-link">
-              <Icon name="tree" size={20} />
-              <span className="grow">
-                <b>Yapı ağacı</b>
-                <small className="muted">{sections ? `${sections} bölüm · blok, kat, daire…` : 'Blok, kat, daire ekle'}</small>
-              </span>
-              <Icon name="chevron" size={18} />
-            </a>
             <section className="card tree-mini ga-tree" data-testid="tree-mini">
               <div className="today-head">
                 <b>Yapı ağacı</b>
@@ -158,17 +150,36 @@ export function Home() {
                 <ul className="rows tight">
                   {data.kids(project.id).map((u) => {
                     const ut = data.tally(u.id)
+                    const places = openPlaces(data, u.id).filter(([id]) => id !== u.id)
                     return (
                       <li key={u.id}>
                         <a className="row clickable" href={`#/u/${u.id}`}>
                           <Icon name="tree" size={16} className="muted" />
                           <span className="grow">
                             <b className="ellipsis block">{u.name}</b>
-                            <small className="muted">{data.kids(u.id).length} alt bölüm</small>
+                            <small className="muted">{data.kids(u.id).length ? `${data.kids(u.id).length} alt bölüm` : 'alt bölüm yok'}</small>
                           </span>
-                          {ut.red > 0 && <span className="cnt red">{ut.red}</span>}
-                          {ut.yellow > 0 && <span className="cnt yellow">{ut.yellow}</span>}
+                          {ut.red > 0 && <span className="gc st-kirmizi">{ut.red}</span>}
+                          {ut.yellow > 0 && <span className="gc st-sari">{ut.yellow}</span>}
                         </a>
+                        {places.length > 0 && (
+                          <ul className="tm-sub">
+                            {places.slice(0, 4).map(([id, c]) => (
+                              <li key={id}>
+                                <a href={`#/u/${id}/eksik`}>
+                                  <span className="grow ellipsis">{placeLabel(data, id, u.id)}</span>
+                                  {c.r > 0 && <span className="gc sm st-kirmizi">{c.r}</span>}
+                                  {c.y > 0 && <span className="gc sm st-sari">{c.y}</span>}
+                                </a>
+                              </li>
+                            ))}
+                            {places.length > 4 && (
+                              <li className="muted small-text">
+                                <a href={`#/u/${u.id}/eksik`}>+{places.length - 4} yer daha ›</a>
+                              </li>
+                            )}
+                          </ul>
+                        )}
                       </li>
                     )
                   })}
@@ -249,11 +260,13 @@ function TodayCard({ data, projectId, ro }: { data: AllData; projectId: string; 
   if (waiting) alerts.push({ href: `#/x/${projectId}`, icon: 'test', text: `${waiting} test maddesi onay bekliyor`, cls: 'neutral', testid: 'waiting' })
   return (
     <section className="today card" data-testid="today">
-      <div className="today-head">
-        <b>Bugün</b>
-        <small className="muted">{today}</small>
+      <div className="today-head with-wx">
+        <span className="today-title">
+          <b>Bugün</b>
+          <small className="muted">{today}</small>
+        </span>
+        {data.byId.get(projectId) && <WeatherLine project={data.byId.get(projectId)!} canEdit={!ro} compact />}
       </div>
-      {data.byId.get(projectId) && <WeatherLine project={data.byId.get(projectId)!} canEdit={!ro} />}
       {alerts.length > 0 && (
         <div className="alerts">
           {alerts.map((a) => (
@@ -290,7 +303,7 @@ function TodayCard({ data, projectId, ro }: { data: AllData; projectId: string; 
           <small className="muted">
             %{pct} kapandı · bu hafta {opened} yeni, {closed} kapanan
           </small>
-          <OpenPlaces data={data} projectId={projectId} pins={pins} />
+          <OpenPlaces data={data} projectId={projectId} />
         </>
       ) : (
         !alerts.length && <p className="muted small-text no-margin">Henüz eksik yok. “+ Eksik” ile bir plana ilk eksiği işaretle.</p>
@@ -299,20 +312,26 @@ function TodayCard({ data, projectId, ro }: { data: AllData; projectId: string; 
   )
 }
 
-/** Bitmeyen eksikler nerede: bölüm bölüm, en çok açığı olan üstte */
-function OpenPlaces({ data, projectId, pins }: { data: AllData; projectId: string; pins: Pin[] }) {
+/** Bir bölümün altındaki bitmeyen eksiklerin yerleri: [bölüm id, sayılar], en çok açığı olan üstte */
+function openPlaces(data: AllData, rootId: string): [string, { r: number; y: number }][] {
+  const ids = data.descendants(rootId)
   const by = new Map<string, { r: number; y: number }>()
-  for (const p of pins) {
+  for (const p of data.pins) {
     if (p.status === 'yesil') continue
     const uid = data.pinUnit(p)
-    if (!uid) continue
+    if (!uid || !ids.has(uid)) continue
     const c = by.get(uid) ?? { r: 0, y: 0 }
     if (p.status === 'kirmizi') c.r++
     else c.y++
     by.set(uid, c)
   }
-  if (!by.size) return null
-  const list = [...by.entries()].sort((a, b) => b[1].r - a[1].r || b[1].y - a[1].y || trCompare(placeLabel(data, a[0], projectId), placeLabel(data, b[0], projectId)))
+  return [...by.entries()].sort((a, b) => b[1].r - a[1].r || b[1].y - a[1].y || trCompare(placeLabel(data, a[0], rootId), placeLabel(data, b[0], rootId)))
+}
+
+/** Bitmeyen eksikler nerede: bölüm bölüm, en çok açığı olan üstte */
+function OpenPlaces({ data, projectId }: { data: AllData; projectId: string }) {
+  const list = openPlaces(data, projectId)
+  if (!list.length) return null
   const MAX = 5
   return (
     <div className="open-places" data-testid="open-places">
