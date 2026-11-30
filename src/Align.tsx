@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { alive, db, patch, type Markup, type Pin, type Sheet } from './db'
 import { loadPref, savePref } from './data'
-import { Viewer } from './Viewer'
+import { applySim, makeMatcher, renderPage, sheetBlob, simToT, tint, tToSim, type Matcher, type Sim } from './match'
 
 /*
- * Revizyon hizalama: eski paftada iki nokta, yeni paftada aynı iki nokta seçilir.
- * Bu iki çiftten ölçek + dönüş + kayma (CAD'deki ALIGN gibi) hesaplanır ve
- * eski revizyondan taşınan eksikler ile çizimler yeni yerlerine konur.
+ * Revizyon hizalama: eski pafta kırmızı ve saydam olarak yenisinin üstüne bindirilir.
+ * Program çizgileri karşılaştırıp kendisi oturtmayı dener; kullanıcı sürükleyip
+ * yaklaştırarak düzeltebilir, yakına gelince tam yerine "oturur".
+ * Bulunan ölçek + dönüş + kayma, eski revizyondan taşınan eksik ve çizimlere uygulanır.
  */
 
 type C = [number, number] // karmaşık sayı / sayfa birimi nokta
@@ -49,20 +50,42 @@ export async function carried(sheet: Sheet) {
   return { pins, marks }
 }
 
+
+/** "Tam oturdu" sayılması için en az örtüşme */
+const GOOD = 0.3
+
+type View = { s: number; x: number; y: number }
+
 export function AlignScreen({ sheet, onClose }: { sheet: Sheet; onClose: () => void }) {
   const [prev, setPrev] = useState<Sheet | null | undefined>(undefined)
   const [items, setItems] = useState<{ pins: Pin[]; marks: Markup[] } | null>(null)
-  const [step, setStep] = useState<'check' | 'pick' | 'preview'>('check')
-  const [picks, setPicks] = useState<F[]>([]) // eski1, eski2, yeni1, yeni2
   const [err, setErr] = useState('')
+  const [ready, setReady] = useState(false)
+  const [note, setNote] = useState('Planlar hazırlanıyor…')
+  const [mode, setMode] = useState<'move' | 'view'>('move')
+  const [opacity, setOpacity] = useState(0.75)
+  const [snapped, setSnapped] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [, tick] = useState(0)
+  const rerender = () => tick((x) => x + 1)
+
+  const stage = useRef<HTMLDivElement>(null)
+  const newHost = useRef<HTMLDivElement>(null)
+  const oldHost = useRef<HTMLDivElement>(null)
+  const S = useRef({
+    P: { s: 1, r: 0, x: 0, y: 0 } as Sim,
+    V: { s: 1, x: 0, y: 0 } as View,
+    matcher: null as Matcher | null,
+    pointers: new Map<number, { x: number; y: number }>(),
+    moved: false,
+    anim: 0,
+    q: 0,
+  })
 
   useEffect(() => {
     void previousRevision(sheet).then(setPrev)
     void carried(sheet).then(setItems)
   }, [sheet])
-
-  if (prev === undefined || !items) return null
 
   const O = { w: prev?.page_width ?? sheet.page_width, h: prev?.page_height ?? sheet.page_height }
   const N = { w: sheet.page_width, h: sheet.page_height }
@@ -81,53 +104,234 @@ export function AlignScreen({ sheet, onClose }: { sheet: Sheet; onClose: () => v
   }
   const origScale = done ? (abs(done.a) * O.w) / N.w : 1
 
-  const transform = (): T | null => {
-    if (picks.length < 4) return null
-    const [o1, o2, n1, n2] = picks.map((p, i): C => (i < 2 ? [p.x * O.w, p.y * O.h] : [p.x * N.w, p.y * N.h]))
-    const dO = sub(o2, o1)
-    const dN = sub(n2, n1)
-    if (abs(dO) < Math.hypot(O.w, O.h) * 0.05 || abs(dN) < Math.hypot(N.w, N.h) * 0.05) return null
-    const a = div(dN, dO)
-    return { a, b: sub(n1, mul(a, o1)) }
+  const fit = () => {
+    const el = stage.current
+    if (!el) return
+    const W = el.clientWidth
+    const H = el.clientHeight
+    const s = Math.min(W / N.w, H / N.h) * 0.94
+    S.current.V = { s, x: (W - N.w * s) / 2, y: (H - N.h * s) / 2 }
+    rerender()
   }
-  const t = step === 'preview' ? transform() : null
 
-  const clamp = (v: number) => Math.min(1, Math.max(0, v))
-  const movedPins = (tt: T) =>
-    items.pins.map((p) => {
-      const f = apply(tt, p)
-      return { ...p, x: f.x, y: f.y, out: f.x < 0 || f.x > 1 || f.y < 0 || f.y > 1 }
-    })
-  const movedMarks = (tt: T): Markup[] => {
-    const k = (abs(tt.a) * O.w) / N.w / origScale
-    return items.marks.map((m) => {
-      const pts: number[] = []
-      for (let i = 0; i + 1 < m.pts.length; i += 2) {
-        const f = apply(tt, { x: m.pts[i], y: m.pts[i + 1] })
-        pts.push(f.x, f.y)
+  const setP = (p: Sim) => {
+    S.current.P = p
+    S.current.q = S.current.matcher?.score(p) ?? 0
+    rerender()
+  }
+
+  /** Yumuşak geçişle yeni konuma kay; bitince "oturdu" efekti */
+  const animateTo = (to: Sim, then?: () => void) => {
+    cancelAnimationFrame(S.current.anim)
+    const from = { ...S.current.P }
+    const t0 = performance.now()
+    const step = () => {
+      const k = Math.min(1, (performance.now() - t0) / 320)
+      const e = 1 - Math.pow(1 - k, 3)
+      setP({ s: from.s * Math.pow(to.s / from.s, e), r: from.r + (to.r - from.r) * e, x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e })
+      if (k < 1) S.current.anim = requestAnimationFrame(step)
+      else then?.()
+    }
+    S.current.anim = requestAnimationFrame(step)
+  }
+
+  const markSnapped = (q: number) => {
+    const ok = q >= GOOD
+    setSnapped(ok)
+    if (ok)
+      try {
+        navigator.vibrate?.([18, 40, 18])
+      } catch {
+        /* yok say */
       }
-      return { ...m, pts, size: m.size == null ? m.size : m.size * k }
-    })
+    return ok
   }
 
-  const n = picks.length
-  const onOld = step === 'pick' && n < 2
-  const pickHint = [
-    'Eski paftada belirgin bir noktaya dokun (ör. A/1 aks kesişimi)',
-    'Eski paftada ikinci noktaya dokun, birinciden uzak olsun (ör. D/5)',
-    'Yeni paftada 1. noktanın aynısına dokun',
-    'Yeni paftada 2. noktanın aynısına dokun',
-  ][n]
+  const runAuto = (start?: Sim) => {
+    const m = S.current.matcher
+    if (!m) return
+    setNote('Çizgiler karşılaştırılıyor…')
+    setSnapped(false)
+    window.setTimeout(() => {
+      const r = m.auto(start)
+      if (r.q >= GOOD) {
+        animateTo(r.p, () => markSnapped(r.q))
+        setNote('Otomatik oturttum. Çizgiler üst üste geliyorsa “Uygula” de.')
+      } else setNote('Otomatik bulamadım. Kırmızı planı sürükleyip iki parmakla büyütüp küçülterek yaklaştır; yakına gelince kendisi oturur.')
+    }, 30)
+  }
 
-  const marker = (f: F, no: number) => ({ id: `m${no}`, pin_no: no, x: f.x, y: f.y, status: 'sari' }) as unknown as Pin
-  const pickPins = (onOld ? picks.slice(0, 2) : picks.slice(2)).map((f, i) => marker(f, i + 1))
+  // Planları çiz, bindirme katmanlarını ve eşleştiriciyi hazırla
+  useEffect(() => {
+    if (!prev || !items) return
+    let cancel = false
+    ;(async () => {
+      try {
+        const [ob, nb] = await Promise.all([sheetBlob(prev), sheetBlob(sheet)])
+        if (!ob || !nb) throw new Error('Paftalardan biri bu cihazda yok ve buluttan indirilemedi.')
+        const [oR, nR] = await Promise.all([renderPage(ob, 2400), renderPage(nb, 2400)])
+        if (cancel) return
+        const oldC = tint(oR.canvas, [224, 49, 49])
+        const newC = tint(nR.canvas, [31, 41, 51], 0.9)
+        for (const [host, c] of [
+          [newHost.current, newC],
+          [oldHost.current, oldC],
+        ] as const) {
+          if (!host) continue
+          host.replaceChildren(c)
+          c.style.width = '100%'
+          c.style.height = '100%'
+          c.style.display = 'block'
+        }
+        S.current.matcher = makeMatcher(oR, nR)
+        // Başlangıç: eksiklerin şu an durduğu yer
+        const start: Sim = done ? tToSim(done) : { s: N.w / O.w, r: 0, x: 0, y: 0 }
+        setP(start)
+        fit()
+        setReady(true)
+        runAuto(start)
+      } catch (e) {
+        setErr((e as Error).message || 'Paftalar açılamadı.')
+      }
+    })()
+    return () => {
+      cancel = true
+      cancelAnimationFrame(S.current.anim)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prev, items])
 
+  useEffect(() => {
+    const on = () => fit()
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  })
+
+  /* ---------- Hareketler ---------- */
+  const rel = (e: { clientX: number; clientY: number }) => {
+    const r = stage.current!.getBoundingClientRect()
+    return { x: e.clientX - r.left, y: e.clientY - r.top }
+  }
+  const toUnits = (p: { x: number; y: number }) => {
+    const V = S.current.V
+    return { x: (p.x - V.x) / V.s, y: (p.y - V.y) / V.s }
+  }
+
+  const onDown = (e: React.PointerEvent) => {
+    if (!ready) return
+    stage.current?.setPointerCapture(e.pointerId)
+    S.current.pointers.set(e.pointerId, rel(e))
+    cancelAnimationFrame(S.current.anim)
+  }
+  const onMove = (e: React.PointerEvent) => {
+    const M = S.current
+    const prevPt = M.pointers.get(e.pointerId)
+    if (!prevPt) return
+    const pts0 = [...M.pointers.values()]
+    const cur = rel(e)
+    M.pointers.set(e.pointerId, cur)
+    const pts1 = [...M.pointers.values()]
+    if (pts1.length === 1) {
+      const dx = cur.x - prevPt.x
+      const dy = cur.y - prevPt.y
+      if (mode === 'move') {
+        if (Math.hypot(dx, dy) > 0) {
+          if (!M.moved) setNote('Bırak: çizgiler yakınsa kendisi tam yerine oturur.')
+          M.moved = true
+          setSnapped(false)
+        }
+        setP({ ...M.P, x: M.P.x + dx / M.V.s, y: M.P.y + dy / M.V.s })
+      } else {
+        M.V = { ...M.V, x: M.V.x + dx, y: M.V.y + dy }
+        rerender()
+      }
+    } else if (pts1.length >= 2) {
+      const [a0, b0] = pts0
+      const [a1, b1] = pts1
+      const d0 = Math.hypot(a0.x - b0.x, a0.y - b0.y) || 1
+      const d1 = Math.hypot(a1.x - b1.x, a1.y - b1.y) || 1
+      const m0 = { x: (a0.x + b0.x) / 2, y: (a0.y + b0.y) / 2 }
+      const m1 = { x: (a1.x + b1.x) / 2, y: (a1.y + b1.y) / 2 }
+      const f = d1 / d0
+      if (mode === 'move') {
+        // Kırmızı planı iki parmağın ortasına göre büyüt/küçült ve kaydır
+        const u0 = toUnits(m0)
+        const u1 = toUnits(m1)
+        if (!M.moved) setNote('Bırak: çizgiler yakınsa kendisi tam yerine oturur.')
+        M.moved = true
+        setSnapped(false)
+        setP({ s: M.P.s * f, r: M.P.r, x: f * (M.P.x - u0.x) + u1.x, y: f * (M.P.y - u0.y) + u1.y })
+      } else {
+        const V = M.V
+        const s = Math.min(Math.max(V.s * f, 0.02), 40)
+        const k = s / V.s
+        M.V = { s, x: m1.x - k * (m0.x - V.x), y: m1.y - k * (m0.y - V.y) }
+        rerender()
+      }
+    }
+  }
+  const onUp = (e: React.PointerEvent) => {
+    const M = S.current
+    M.pointers.delete(e.pointerId)
+    if (M.pointers.size === 0 && M.moved && mode === 'move') {
+      M.moved = false
+      trySnap()
+    }
+  }
+  const onWheel = (e: React.WheelEvent) => {
+    if (!ready) return
+    const V = S.current.V
+    const c = rel(e)
+    const s = Math.min(Math.max(V.s * Math.exp(-e.deltaY * 0.0015), 0.02), 40)
+    const k = s / V.s
+    S.current.V = { s, x: c.x - k * (c.x - V.x), y: c.y - k * (c.y - V.y) }
+    rerender()
+  }
+
+  /** Yakına gelindiyse tam yerine oturt (uzaktaki bir yere zıplamaz) */
+  const trySnap = () => {
+    const m = S.current.matcher
+    if (!m) return
+    const P = S.current.P
+    const r = m.refine(P)
+    const near = Math.hypot(r.p.x - P.x, r.p.y - P.y) < N.w * 0.05 && Math.abs(Math.log(r.p.s / P.s)) < 0.05
+    if (near && r.q >= GOOD) {
+      animateTo(r.p, () => markSnapped(r.q))
+      setNote('Oturdu. Çizgiler üst üste geliyorsa “Uygula” de.')
+    } else setNote('Biraz daha yaklaştır; çizgiler örtüşmeye yakınken bırakınca kendisi oturur.')
+  }
+
+  const rotate90 = () => {
+    const P = S.current.P
+    const c = applySim(P, O.w / 2, O.h / 2)
+    const r = P.r + Math.PI / 2
+    const p0 = { ...P, r }
+    const c2 = applySim(p0, O.w / 2, O.h / 2)
+    setSnapped(false)
+    setP({ ...p0, x: P.x + c[0] - c2[0], y: P.y + c[1] - c2[1] })
+    trySnap()
+  }
+
+  /* ---------- Kaydet ---------- */
   const save = async () => {
-    if (!t) return
+    if (!items) return
+    const t = simToT(S.current.P) as T
     setBusy(true)
     try {
-      for (const p of movedPins(t)) await patch<Pin>('pins', p.id, { x: clamp(p.x), y: clamp(p.y) })
-      for (const m of movedMarks(t)) await patch<Markup>('markups', m.id, { pts: m.pts.map((v) => Math.round(clamp(v) * 100000) / 100000), size: m.size })
+      const clamp = (v: number) => Math.min(1, Math.max(0, v))
+      for (const p of items.pins) {
+        const f = apply(t, p)
+        await patch<Pin>('pins', p.id, { x: clamp(f.x), y: clamp(f.y) })
+      }
+      const k = (abs(t.a) * O.w) / N.w / origScale
+      for (const m of items.marks) {
+        const pts: number[] = []
+        for (let i = 0; i + 1 < m.pts.length; i += 2) {
+          const f = apply(t, { x: m.pts[i], y: m.pts[i + 1] })
+          pts.push(Math.round(clamp(f.x) * 100000) / 100000, Math.round(clamp(f.y) * 100000) / 100000)
+        }
+        await patch<Markup>('markups', m.id, { pts, size: m.size == null ? m.size : m.size * k })
+      }
       savePref(prefKey(sheet.id), t)
       onClose()
     } finally {
@@ -135,13 +339,20 @@ export function AlignScreen({ sheet, onClose }: { sheet: Sheet; onClose: () => v
     }
   }
 
-  const outCount = t ? movedPins(t).filter((p) => p.out).length : 0
-  const total = items.pins.length + items.marks.length
-
-  let view: { s: Sheet; pins: Pin[]; marks: Markup[]; add: boolean }
-  if (step === 'check') view = { s: sheet, pins: items.pins, marks: items.marks, add: false }
-  else if (step === 'pick') view = { s: onOld && prev ? prev : sheet, pins: pickPins, marks: [], add: true }
-  else view = { s: sheet, pins: t ? movedPins(t) : items.pins, marks: t ? movedMarks(t) : items.marks, add: false }
+  /* ---------- Görünüm ---------- */
+  const { P, V, q } = S.current
+  const pinDots =
+    ready && items
+      ? items.pins.map((p) => {
+          const o = original(p)
+          const [u, v] = applySim(P, o.x * O.w, o.y * O.h)
+          const out = u < 0 || v < 0 || u > N.w || v > N.h
+          return { id: p.id, no: p.pin_no, st: p.status, left: V.x + u * V.s, top: V.y + v * V.s, out }
+        })
+      : []
+  const outCount = pinDots.filter((d) => d.out).length
+  const c = Math.cos(P.r) * P.s
+  const sn = Math.sin(P.r) * P.s
 
   return (
     <div className="align-screen" data-testid="align-screen">
@@ -152,90 +363,98 @@ export function AlignScreen({ sheet, onClose }: { sheet: Sheet; onClose: () => v
         <div className="top-title">
           <strong>{sheet.code}</strong>
           <small>
-            {step === 'check' ? `rev ${sheet.revision} · revizyon kontrolü` : step === 'pick' ? `${onOld ? `eski (rev ${prev?.revision})` : `yeni (rev ${sheet.revision})`} · nokta ${(n % 2) + 1}/2` : 'önizleme'}
+            <span className="ov-key old" /> eski (rev {prev?.revision ?? '?'}) · <span className="ov-key new" /> yeni (rev {sheet.revision})
           </small>
         </div>
       </header>
 
-      <div className="viewer-host">
-        <Viewer
-          key={`${view.s.id}-${step}-${onOld}`}
-          sheet={view.s}
-          pins={view.pins}
-          markups={view.marks}
-          addMode={view.add}
-          selectedId={null}
-          onPinTap={() => {}}
-          onAddPin={(x, y) => {
-            if (step !== 'pick') return
-            const next = [...picks, { x, y }]
-            setPicks(next)
-            setErr('')
-            if (next.length === 4) {
-              const [o1, o2, n1, n2] = next
-              const far = (p: F, q: F, d: { w: number; h: number }) => Math.hypot((p.x - q.x) * d.w, (p.y - q.y) * d.h) >= Math.hypot(d.w, d.h) * 0.05
-              if (!far(o1, o2, O) || !far(n1, n2, N)) {
-                setErr('İki nokta birbirine çok yakın. Paftanın iki ucundan seç.')
-                setPicks([])
-                return
-              }
-              setStep('preview')
-            }
-          }}
-        />
-        {step === 'pick' && <div className="hint align-hint">{pickHint}</div>}
+      <div
+        ref={stage}
+        className={`ov-stage${snapped ? ' snapped' : ''}${mode === 'view' ? ' viewing' : ''}`}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+        onWheel={onWheel}
+        data-testid="ov-stage"
+      >
+        <div className="ov-scene" style={{ transform: `translate(${V.x}px,${V.y}px) scale(${V.s})` }}>
+          <div className="ov-paper" style={{ width: N.w, height: N.h }}>
+            <div ref={newHost} className="ov-layer" />
+          </div>
+          <div ref={oldHost} className="ov-layer ov-old" style={{ width: O.w, height: O.h, opacity, transform: `matrix(${c},${sn},${-sn},${c},${P.x},${P.y})` }} />
+        </div>
+        {pinDots.map((d) => (
+          <span key={d.id} className={`ov-pin st-${d.st}${d.out ? ' out' : ''}`} style={{ transform: `translate(${d.left}px,${d.top}px) translate(-50%,-50%)` }}>
+            {d.no}
+          </span>
+        ))}
+        {snapped && (
+          <div className="ov-badge" data-testid="ov-snapped">
+            ✓ Tam oturdu
+          </div>
+        )}
+        {!ready && <div className="viewer-msg">{err || 'Planlar hazırlanıyor…'}</div>}
+        <div className="zoom-tools" onPointerDown={(e) => e.stopPropagation()}>
+          <button aria-label="Yakınlaştır" onClick={() => zoomBy(1.6)}>
+            +
+          </button>
+          <button aria-label="Uzaklaştır" onClick={() => zoomBy(1 / 1.6)}>
+            −
+          </button>
+          <button aria-label="Sığdır" onClick={fit}>
+            ⤢
+          </button>
+        </div>
       </div>
 
       <div className="align-bar">
-        {err && <div className="err-text">{err}</div>}
-        {step === 'check' && (
-          <>
-            <p>
-              {prev && sizeChanged(prev, sheet) ? (
-                <b>Kağıt boyutu değişmiş, eksikler büyük ihtimalle kaymıştır. </b>
-              ) : null}
-              {total} öğe eski paftadaki yerlerine göre konuldu. Doğru yerdeler mi?
-            </p>
-            <div className="row-btns">
-              <button className="btn" onClick={() => setStep('pick')} disabled={!prev} data-testid="align-start">
-                Kaymış, hizala
-              </button>
-              <button className="btn primary" onClick={onClose} data-testid="align-ok">
-                Yerinde
-              </button>
-            </div>
-          </>
-        )}
-        {step === 'pick' && (
-          <div className="row-btns">
-            <button className="btn" onClick={() => (n ? setPicks(picks.slice(0, -1)) : setStep('check'))}>
-              {n ? 'Son noktayı geri al' : 'Vazgeç'}
+        <p className="ov-note" data-testid="ov-note">
+          {err || note}
+          {ready && <span className="ov-q"> Örtüşme %{Math.round(q * 100)}</span>}
+          {outCount > 0 && <b> {outCount} eksik paftanın dışında kalıyor, kenara konacak.</b>}
+        </p>
+        <div className="ov-tools">
+          <div className="ov-seg">
+            <button className={mode === 'move' ? 'on' : ''} onClick={() => setMode('move')} data-testid="ov-mode-move">
+              Eski planı oynat
+            </button>
+            <button className={mode === 'view' ? 'on' : ''} onClick={() => setMode('view')} data-testid="ov-mode-view">
+              Gez / yakınlaş
             </button>
           </div>
-        )}
-        {step === 'preview' && (
-          <>
-            <p>
-              Eksikler yeni yerlerinde gösteriliyor.
-              {outCount > 0 && <b> {outCount} eksik pafta dışına düşüyor, kenara konacak; kontrol et.</b>}
-            </p>
-            <div className="row-btns">
-              <button
-                className="btn"
-                onClick={() => {
-                  setPicks([])
-                  setStep('pick')
-                }}
-              >
-                Baştan seç
-              </button>
-              <button className="btn primary" disabled={busy || !t} onClick={() => void save()} data-testid="align-apply">
-                Uygula
-              </button>
-            </div>
-          </>
-        )}
+          <label className="ov-op" title="Eski planın saydamlığı">
+            <span>Saydamlık</span>
+            <input type="range" min={0.15} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} />
+          </label>
+          <button className="btn small" onClick={rotate90} disabled={!ready} title="Eski planı 90° döndür">
+            ↻ 90°
+          </button>
+          <button className="btn small" onClick={() => runAuto(S.current.P)} disabled={!ready} data-testid="ov-auto">
+            Otomatik oturt
+          </button>
+        </div>
+        <div className="row-btns">
+          <button className="btn" onClick={onClose}>
+            Vazgeç
+          </button>
+          <button className="btn primary" onClick={() => void save()} disabled={!ready || busy || !items?.pins.length && !items?.marks.length} data-testid="align-apply">
+            Uygula
+          </button>
+        </div>
       </div>
     </div>
   )
+
+  function zoomBy(f: number) {
+    const el = stage.current
+    if (!el) return
+    const V = S.current.V
+    const cx = el.clientWidth / 2
+    const cy = el.clientHeight / 2
+    const s = Math.min(Math.max(V.s * f, 0.02), 40)
+    const k = s / V.s
+    S.current.V = { s, x: cx - k * (cx - V.x), y: cy - k * (cy - V.y) }
+    rerender()
+  }
 }
