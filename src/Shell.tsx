@@ -332,6 +332,7 @@ export function TreeScreen() {
   return (
     <div className="page tabbed" data-testid="tree-screen">
       <header className="topbar">
+        <BackButton fallback="#/" />
         <div className="top-title">
           <small>{project?.name ?? 'Proje yok'}</small>
           <strong>Yapı ağacı</strong>
@@ -405,6 +406,7 @@ export function MoreScreen() {
   return (
     <div className="page tabbed" data-testid="more-screen">
       <header className="topbar">
+        <BackButton fallback="#/" />
         <div className="top-title">
           <small>{project?.name ?? 'ŞantiyePin'}</small>
           <strong>Daha fazla</strong>
@@ -691,5 +693,28 @@ export function SideNav({ active }: { active: SideKey | null }) {
       {themeOpen && <ThemeSheet onClose={() => setThemeOpen(false)} />}
       {picker && data && pid && <PlanPicker data={data} projectId={pid} onClose={() => setPicker(false)} />}
     </aside>
+  )
+}
+
+/* ---------- Geri düğmesi ---------- */
+// Uygulama içinde kaç sayfa gezildi: geri dönülecek bir sayfa varsa oraya, yoksa verilen yere gider
+let navDepth = 0
+if (typeof window !== 'undefined') window.addEventListener('hashchange', () => navDepth++)
+
+export function BackButton({ fallback }: { fallback: string }) {
+  return (
+    <button
+      className="icon-btn"
+      aria-label="Geri"
+      data-testid="back"
+      onClick={() => {
+        if (navDepth > 0) {
+          navDepth = Math.max(0, navDepth - 2) // geri gitmek de bir hashchange sayılır
+          history.back()
+        } else location.hash = fallback
+      }}
+    >
+      ←
+    </button>
   )
 }
