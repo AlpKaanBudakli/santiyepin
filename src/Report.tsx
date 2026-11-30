@@ -418,7 +418,7 @@ export async function shareOrDownload(file: File): Promise<'shared' | 'downloade
   return 'downloaded'
 }
 
-export function ReportButton({ data, rootId, filter, title, disabled }: { data: AllData; rootId: string; filter: PinFilter; title: string; disabled?: boolean }) {
+export function ReportButton({ data, rootId, filter, title, disabled, quiet }: { data: AllData; rootId: string; filter: PinFilter; title: string; disabled?: boolean; quiet?: boolean }) {
   const [step, setStep] = useState<string | null>(null)
   const [msg, setMsg] = useState('')
   const [file, setFile] = useState<File | null>(null)
@@ -439,7 +439,7 @@ export function ReportButton({ data, rootId, filter, title, disabled }: { data: 
   }
   return (
     <div className="report-btn">
-      <button className="btn small primary" disabled={disabled || !!step} onClick={() => void run()} data-testid="report">
+      <button className={`btn small${quiet ? '' : ' primary'}`} disabled={disabled || !!step} onClick={() => void run()} data-testid="report">
         {step ? 'Hazırlanıyor…' : 'Rapor / Paylaş'}
       </button>
       {step && <small className="muted">{step}</small>}

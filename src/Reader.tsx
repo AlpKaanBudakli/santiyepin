@@ -57,6 +57,11 @@ export function ReaderScreen({ docId, page: startPage }: { docId: string; page: 
   /* Belgeyi aç */
   useEffect(() => {
     if (!doc) return
+    // Okuyucu yalnızca dosya içindir; not ve bağlantı kendi klasöründe açılır
+    if (doc.kind !== 'file') {
+      location.replace(`#/d/${doc.project_id}${doc.folder_id ? '/' + doc.folder_id : ''}`)
+      return
+    }
     let live = true
     let opened: PdfDoc | null = null
     setErr('')

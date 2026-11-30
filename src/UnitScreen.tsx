@@ -28,6 +28,7 @@ import {
   type Unit,
 } from './db'
 import { inspectPdf } from './pdf'
+import { fmtDate } from './PinSheet'
 import { BottomSheet } from './Files'
 import { AlignScreen, carried, previousRevision, sizeChanged } from './Align'
 import { fmtSize, trCompare } from './util'
@@ -481,7 +482,7 @@ function Logs({ unit }: { unit: Unit }) {
               <span className="grow">
                 <small className="tag">{l.folder}</small> {l.title}
                 <br />
-                <small className="muted">{l.logged_on} · düzenlemek için dokun</small>
+                <small className="muted">{fmtDate(l.logged_on)}</small>
               </span>
               <b>{show(l)}</b>
             </li>
@@ -578,7 +579,6 @@ export function UnitScreen({ unitId, initialTab }: { unitId: string; initialTab?
             </div>
           )
         })()}
-        {kids.length > 0 && <p className="muted small-text stats-note">Sayılar bu bölüm ve altındaki {data.descendants(unit.id).size - 1} bölümün toplamıdır.</p>}
         <div className="kids-bar" data-testid="kids-bar">
           {kids.map((k) => {
             const kt = data.tally(k.id)

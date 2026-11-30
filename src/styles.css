@@ -241,7 +241,7 @@ a.row { color: inherit; }
 .sheet-filters .filterbar { margin-bottom: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: var(--ink); }
 .chip small { color: var(--muted); font-size: .75rem; }
-.chip.on small { color: #cbd5e1; }
+.chip.on small { color: color-mix(in srgb, var(--on-ink) 62%, transparent); }
 .chip.warn:not(.on) { border-color: #f3b8b2; color: #b42318; }
 .chip.dashed { border-style: dashed; color: var(--accent); border-color: var(--accent); }
 .chip .dot { width: 9px; height: 9px; }
@@ -1104,3 +1104,6 @@ body { -webkit-font-smoothing: antialiased; }
 .tm-sub a:hover { background: var(--soft); color: var(--ink); }
 @media (min-width: 1024px) { .open-places { display: none; } }
 .card.tasks-card.tasks-empty { flex-direction: row; align-items: center; text-align: left; justify-content: space-between; }
+.btn.full { width: 100%; margin-bottom: 12px; }
+:root[data-theme="dark"] .due.late { color: var(--late-ink); }
+:root[data-theme="dark"] .notice.late { border-color: #6b2b28; }

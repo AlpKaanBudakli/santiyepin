@@ -14,6 +14,7 @@ export function SubsScreen() {
   const [trade, setTrade] = useState('')
   const [phone, setPhone] = useState('')
   const [edit, setEdit] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
   const [links, setLinks] = useState<ShareLink[] | null>(null)
   const [linkMsg, setLinkMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const loadLinks = useCallback(async () => {
@@ -45,6 +46,7 @@ export function SubsScreen() {
     setName('')
     setTrade('')
     setPhone('')
+    setAdding(false)
   }
   return (
     <div className="page">
@@ -59,19 +61,41 @@ export function SubsScreen() {
         <SyncBadge />
       </header>
       <main>
+        {projectId && project && !isShared && !me && subs.length > 0 && (
+          <p className="muted small-text">Taşerona kendi eksik listesini link olarak göndermek için hesap gerekli (Daha fazla › Hesap oluştur).</p>
+        )}
+        {!adding && subs.length > 0 ? (
+          <button className="btn dashed full" onClick={() => setAdding(true)} data-testid="sub-open-add">
+            ＋ Yeni taşeron
+          </button>
+        ) : (
         <section className="card">
-          <h3>Yeni taşeron</h3>
-          <div className="add-form">
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Firma / ekip adı" aria-label="Taşeron adı" data-testid="sub-name" />
+          <div className="card-head">
+            <h3>Yeni taşeron</h3>
+            {subs.length > 0 && (
+              <button className="icon-btn" onClick={() => setAdding(false)} aria-label="Kapat">
+                ✕
+              </button>
+            )}
+          </div>
+          <form
+            className="add-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void add()
+            }}
+          >
+            <input autoFocus={adding} value={name} onChange={(e) => setName(e.target.value)} placeholder="Firma / ekip adı" aria-label="Taşeron adı" data-testid="sub-name" />
             <div className="inline-add no-margin">
               <input value={trade} onChange={(e) => setTrade(e.target.value)} placeholder="Branş (alçı, elektrik…)" aria-label="Branş" />
               <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Telefon" inputMode="tel" aria-label="Telefon" />
             </div>
-            <button className="btn primary" onClick={() => void add()} data-testid="sub-add">
+            <button className="btn primary" disabled={!name.trim()} data-testid="sub-add">
               Ekle
             </button>
-          </div>
+          </form>
         </section>
+        )}
         {linkMsg && <p className={linkMsg.ok ? 'ok-text' : 'err-text'}>{linkMsg.text}</p>}
         {subs.length === 0 && <p className="muted">Henüz taşeron yok. Eksik kaydederken de ekleyebilirsin.</p>}
         {subs.map((s) => {
@@ -101,7 +125,7 @@ export function SubsScreen() {
                       </a>
                     )}
                     {projectId && st.open + st.prog > 0 && (
-                      <ReportButton data={data} rootId={projectId} filter={{ status: 'acik', sub: s.id }} title={project?.name ?? ''} />
+                      <ReportButton data={data} rootId={projectId} filter={{ status: 'acik', sub: s.id }} title={project?.name ?? ''} quiet />
                     )}
                     {s.phone && (
                       <a className="btn small" href={`tel:${s.phone.replace(/\s/g, '')}`}>
@@ -109,7 +133,6 @@ export function SubsScreen() {
                       </a>
                     )}
                   </div>
-                  {projectId && project && !isShared && !me && <p className="muted small-text">Taşerona link göndermek için hesap gerekli (Daha fazla › Hesap oluştur).</p>}
                   {projectId && project && !isShared && me && (
                     <SubLink
                       link={links?.find((l) => l.sub_id === s.id && l.project_id === projectId) ?? null}

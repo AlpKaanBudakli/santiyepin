@@ -384,7 +384,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
         fitView()
         const f = propsRef.current.initialFocus
         if (f) {
-          M.s = M.sFit * 5
+          M.s = M.sFit * 2.5
           M.tx = M.W / 2 - f.x * M.pw * M.s
           M.ty = M.H / 2 - f.y * M.ph * M.s
           clampView()

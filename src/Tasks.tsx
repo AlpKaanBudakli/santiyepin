@@ -225,11 +225,11 @@ export function TasksScreen() {
         ) : (
           <>
             {canEdit && <QuickAdd projectId={pid} />}
-            <p className="muted small-text task-summary">
+            {(openCount > 0 || done.length > 0) && <p className="muted small-text task-summary">
               {openCount ? `${openCount} açık iş` : 'Açık iş yok'}
               {late.length ? ` · ${late.length} tanesi önceki günlerden kalan` : ''}
               {done.length ? ` · ${done.length} tamamlandı` : ''}
-            </p>
+            </p>}
             {BUCKETS.map(({ k, label }) => {
               const list = groups.get(k)
               if (!list?.length) return null

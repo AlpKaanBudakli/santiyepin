@@ -316,8 +316,6 @@ export function FilesScreen({ projectId, folderId }: { projectId: string; folder
           </>
         ) : (
           <>
-            {!folder && <StorageCard docs={docs} onOpen={() => setSheet({ t: 'storage' })} signedIn={!!sync.session} />}
-
             {recents.length > 0 && (
               <>
                 <h4 className="section-label">SON AÇILANLAR</h4>
@@ -388,6 +386,7 @@ export function FilesScreen({ projectId, folderId }: { projectId: string; folder
               <p className="muted small-text">{canEdit ? 'Henüz dosya yok. “+ Ekle” ile PDF, fotoğraf, bağlantı ya da not ekle.' : 'Burada dosya yok.'}</p>
             )}
             <p className="muted small-text foot-note">Bağlantılar (Drive, OneDrive, şirket sunucusu) yer kaplamaz; dokununca kendi uygulamasında açılır.</p>
+            {!folder && <StorageCard docs={docs} onOpen={() => setSheet({ t: 'storage' })} signedIn={!!sync.session} />}
           </>
         )}
       </main>

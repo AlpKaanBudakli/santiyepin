@@ -91,7 +91,7 @@ export function App() {
   if (!sync.ready) return <div className="center-msg">ŞantiyePin açılıyor…</div>
   if (sync.recovery) return <NewPassword />
   if (!sync.session && !sync.guest) return <Login />
-  const navFor: Partial<Record<Route['name'], TabKey>> = { calc: 'daha', tasks: 'ozet', unit: 'yapi', list: 'eksik', files: 'dosya', subs: 'daha', table: 'daha', share: 'daha' }
+  const navFor: Partial<Record<Route['name'], TabKey>> = { calc: 'daha', tasks: 'daha', unit: 'yapi', list: 'eksik', files: 'dosya', subs: 'daha', table: 'daha', share: 'daha' }
   const nav = navFor[route.name]
   const screen = (
     <ErrorBoundary key={location.hash}>
