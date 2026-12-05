@@ -1,6 +1,7 @@
 import { createClient, type Session } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
 import { SUPABASE_KEY, SUPABASE_URL } from './config'
+import { b2Download, b2Remove, b2Upload, b2Usage, type Kind } from './b2'
 import { db, expiredTrash, purgeDeleted, type Doc, type FileRow, type Sheet } from './db'
 import { scopeAllows, type ModuleKey, type Scope } from './scopes'
 
@@ -274,11 +275,15 @@ async function uploadFiles(uid: string) {
     }
     const path = f.kind === 'pdf' ? `${owner}/${f.id}.pdf` : f.kind === 'doc' ? `${owner}/${f.id}` : `${owner}/${f.id}.jpg`
     const bucket = f.kind === 'pdf' ? 'sheets' : f.kind === 'doc' ? 'docs' : 'photos'
+    const type = f.kind === 'pdf' ? 'application/pdf' : f.kind === 'doc' ? f.blob.type || 'application/octet-stream' : 'image/jpeg'
+    // Önce B2 (ücretsiz 10 GB); kullanılamıyorsa ya da doluysa Supabase deposu
+    const b2 = await b2Upload(bucket as Kind, path, f.blob, type)
+    if (b2 === 'ok' || b2 === 'denied') {
+      await db.files.update(f.id, { uploaded: true })
+      continue
+    }
     if (bucket === 'docs' && noDocsBucket) continue
-    const { error } = await supabase.storage.from(bucket).upload(path, f.blob, {
-      upsert: true,
-      contentType: f.kind === 'pdf' ? 'application/pdf' : f.kind === 'doc' ? f.blob.type || 'application/octet-stream' : 'image/jpeg',
-    })
+    const { error } = await supabase.storage.from(bucket).upload(path, f.blob, { upsert: true, contentType: type })
     if (error) {
       if (bucket === 'docs' && /bucket not found/i.test(error.message)) {
         // Bulutta dosya kovası henüz kurulmadı: dosya cihazda bekler
@@ -304,8 +309,8 @@ function ownerFor(owner: string | undefined) {
 export async function fetchSheetFile(sheet: Sheet): Promise<Blob | null> {
   const owner = ownerFor(sheet.owner_id)
   if (!owner) return null
-  const { data, error } = await supabase.storage.from('sheets').download(`${owner}/${sheet.id}.pdf`)
-  if (error || !data) return null
+  const data = (await b2Download('sheets', `${owner}/${sheet.id}.pdf`)) ?? (await supabase.storage.from('sheets').download(`${owner}/${sheet.id}.pdf`)).data
+  if (!data) return null
   await db.files.put({ id: sheet.id, kind: 'pdf', blob: data, created_at: new Date().toISOString(), uploaded: true })
   return data
 }
@@ -314,8 +319,8 @@ export async function fetchSheetFile(sheet: Sheet): Promise<Blob | null> {
 export async function fetchDocFile(doc: Doc): Promise<Blob | null> {
   const owner = ownerFor(doc.owner_id)
   if (!owner) return null
-  const { data, error } = await supabase.storage.from('docs').download(`${owner}/${doc.id}`)
-  if (error || !data) return null
+  const data = (await b2Download('docs', `${owner}/${doc.id}`)) ?? (await supabase.storage.from('docs').download(`${owner}/${doc.id}`)).data
+  if (!data) return null
   const blob = doc.mime && data.type !== doc.mime ? new Blob([data], { type: doc.mime }) : data
   await db.files.put({ id: doc.id, kind: 'doc', blob, created_at: new Date().toISOString(), uploaded: true })
   return blob
@@ -324,10 +329,12 @@ export async function fetchDocFile(doc: Doc): Promise<Blob | null> {
 /** Bulutta bu hesabın kullandığı alan (kova -> bayt). Kurulu değilse null. */
 export async function cloudUsage(): Promise<Record<string, number> | null> {
   if (!uidOf()) return null
-  const { data, error } = await supabase.rpc('my_storage_usage')
-  if (error || !Array.isArray(data)) return null
+  const [sb, b2] = await Promise.all([supabase.rpc('my_storage_usage'), b2Usage()])
+  const { data, error } = sb
+  if ((error || !Array.isArray(data)) && !b2) return null
   const out: Record<string, number> = {}
-  for (const r of data as { bucket: string; bytes: number }[]) out[r.bucket] = Number(r.bytes) || 0
+  for (const r of (Array.isArray(data) ? data : []) as { bucket: string; bytes: number }[]) out[r.bucket] = Number(r.bytes) || 0
+  for (const [k, v] of Object.entries(b2?.mine ?? {})) out[k] = (out[k] ?? 0) + (Number(v) || 0)
   return out
 }
 
@@ -340,7 +347,7 @@ export function fetchPhoto(id: string, owner: string): Promise<void> {
     photoInflight.set(
       id,
       (async () => {
-        const { data } = await supabase.storage.from('photos').download(`${o}/${id}.jpg`)
+        const data = (await b2Download('photos', `${o}/${id}.jpg`)) ?? (await supabase.storage.from('photos').download(`${o}/${id}.jpg`)).data
         if (data) await db.files.put({ id, kind: 'photo', blob: data, created_at: new Date().toISOString(), uploaded: true })
       })().finally(() => photoInflight.delete(id)),
     )
@@ -577,9 +584,17 @@ async function removeCloud(uid: string, x: { sheets: { id: string; owner_id: str
   const rm = async (bucket: string, paths: string[]) => {
     for (let i = 0; i < paths.length; i += 100) await supabase.storage.from(bucket).remove(paths.slice(i, i + 100))
   }
-  await rm('sheets', x.sheets.filter((s) => mine(s.owner_id)).map((s) => `${uid}/${s.id}.pdf`))
-  await rm('docs', x.docs.filter((d) => mine(d.owner_id)).map((d) => `${uid}/${d.id}`))
-  await rm('photos', x.photos.filter((p) => mine(p.owner)).flatMap((p) => p.ids.map((id) => `${uid}/${id}.jpg`)))
+  const sheets = x.sheets.filter((s) => mine(s.owner_id)).map((s) => `${uid}/${s.id}.pdf`)
+  const docs = x.docs.filter((d) => mine(d.owner_id)).map((d) => `${uid}/${d.id}`)
+  const photos = x.photos.filter((p) => mine(p.owner)).flatMap((p) => p.ids.map((id) => `${uid}/${id}.jpg`))
+  await rm('sheets', sheets)
+  await rm('docs', docs)
+  await rm('photos', photos)
+  await b2Remove([
+    ...sheets.map((name) => ({ bucket: 'sheets' as Kind, name })),
+    ...docs.map((name) => ({ bucket: 'docs' as Kind, name })),
+    ...photos.map((name) => ({ bucket: 'photos' as Kind, name })),
+  ])
 }
 
 /** Çöp kutusundan kalıcı sil (bir ya da birkaç silme işlemi) */

@@ -3,6 +3,7 @@ import { supabase } from './sync'
 import { openPdfBlob } from './pdf'
 import { shrinkImage, uid } from './util'
 import { fmtDate } from './PinSheet'
+import { b2Download, b2Upload, type Kind } from './b2'
 
 interface LPin {
   id: string
@@ -39,10 +40,8 @@ function download(bucket: string, path: string) {
   if (!blobCache.has(k))
     blobCache.set(
       k,
-      supabase.storage
-        .from(bucket)
-        .download(path)
-        .then((r) => r.data ?? null)
+      b2Download(bucket as Kind, path)
+        .then(async (b) => b ?? (await supabase.storage.from(bucket).download(path)).data ?? null)
         .catch(() => null),
     )
   return blobCache.get(k)!
@@ -287,8 +286,12 @@ function DoneSheet({ token, owner, pin, onClose, onSent }: { token: string; owne
       const ids: string[] = []
       for (const b of files) {
         const id = `lnk-${token}-${uid()}`
-        const { error } = await supabase.storage.from('photos').upload(`${owner}/${id}.jpg`, b, { contentType: 'image/jpeg', upsert: false })
-        if (error) throw new Error('Fotoğraf yüklenemedi: ' + error.message)
+        const path = `${owner}/${id}.jpg`
+        const r2 = await b2Upload('photos', path, b, 'image/jpeg')
+        if (r2 !== 'ok') {
+          const { error } = await supabase.storage.from('photos').upload(path, b, { contentType: 'image/jpeg', upsert: false })
+          if (error) throw new Error('Fotoğraf yüklenemedi: ' + error.message)
+        }
         ids.push(id)
       }
       const { data, error } = await supabase.rpc('link_done', { p_token: token, p_pin: pin.id, p_note: note, p_photos: ids })

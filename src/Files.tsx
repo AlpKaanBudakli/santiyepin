@@ -22,6 +22,7 @@ import { Icon } from './Icon'
 import { openPdfBlob } from './pdf'
 import { shareOrDownload } from './Report'
 import { canSeeOwner, cloudUsage, fetchDocFile, useCanEdit, useSync } from './sync'
+import { b2Cap } from './b2'
 import { fmtSize, shrinkImage, trCompare, useObjectUrl } from './util'
 import { undoToast } from './Ask'
 
@@ -859,31 +860,36 @@ const BUCKETS: { key: string; label: string; color: string }[] = [
 
 function useUsage() {
   const [cloud, setCloud] = useState<Record<string, number> | null | undefined>(undefined)
+  const [cap, setCap] = useState(FREE_QUOTA)
   const sheetsBytes = useLiveQuery(async () => (await db.sheets.filter(alive).toArray()).reduce((a, s) => a + (s.file_size_bytes || 0), 0), [])
   const allDocsBytes = useLiveQuery(async () => (await db.docs.filter(alive).toArray()).reduce((a, d) => a + (d.kind === 'file' ? d.size_bytes || 0 : 0), 0), [])
   useEffect(() => {
     let live = true
-    void cloudUsage().then((u) => live && setCloud(u))
+    void cloudUsage().then((u) => {
+      if (!live) return
+      setCloud(u)
+      setCap(FREE_QUOTA + b2Cap) // Supabase 1 GB + Backblaze B2
+    })
     return () => {
       live = false
     }
   }, [])
   const estimate: Record<string, number> = { sheets: sheetsBytes ?? 0, docs: allDocsBytes ?? 0 }
-  return { cloud, usage: cloud ?? estimate, exact: !!cloud }
+  return { cloud, usage: cloud ?? estimate, exact: !!cloud, cap }
 }
 
 function StorageCard({ onOpen, signedIn }: { docs: Doc[]; onOpen: () => void; signedIn: boolean }) {
-  const { usage, exact } = useUsage()
+  const { usage, exact, cap } = useUsage()
   const total = Object.values(usage).reduce((a, b) => a + b, 0)
   return (
     <button className="storage-card" onClick={onOpen} data-testid="storage-card">
       <span className="storage-top">
         <b>Depolama</b>
         <span className="muted">
-          <b className="ink">{fmtSize(total)}</b> / {fmtSize(FREE_QUOTA)} ücretsiz alan{exact || !signedIn ? '' : ' (tahmini)'}
+          <b className="ink">{fmtSize(total)}</b> / {fmtSize(cap)} ücretsiz alan{exact || !signedIn ? '' : ' (tahmini)'}
         </span>
       </span>
-      <StorageBar usage={usage} />
+      <StorageBar usage={usage} cap={cap} />
       <span className="storage-legend">
         {BUCKETS.map((b) =>
           usage[b.key] !== undefined ? (
@@ -897,18 +903,18 @@ function StorageCard({ onOpen, signedIn }: { docs: Doc[]; onOpen: () => void; si
   )
 }
 
-function StorageBar({ usage }: { usage: Record<string, number> }) {
+function StorageBar({ usage, cap }: { usage: Record<string, number>; cap: number }) {
   return (
     <span className="storage-bar">
       {BUCKETS.map((b) => (
-        <span key={b.key} style={{ width: `${Math.min(100, ((usage[b.key] ?? 0) / FREE_QUOTA) * 100)}%`, background: b.color }} />
+        <span key={b.key} style={{ width: `${Math.min(100, ((usage[b.key] ?? 0) / cap) * 100)}%`, background: b.color }} />
       ))}
     </span>
   )
 }
 
 function StorageSheet({ docs, local, canEdit, onClose }: { docs: Doc[]; local: Set<string>; canEdit: boolean; onClose: () => void }) {
-  const { usage, exact } = useUsage()
+  const { usage, exact, cap } = useUsage()
   const [device, setDevice] = useState<string>('')
   const [, force] = useState(0)
   useEffect(() => {
@@ -919,14 +925,14 @@ function StorageSheet({ docs, local, canEdit, onClose }: { docs: Doc[]; local: S
   }, [])
   const total = Object.values(usage).reduce((a, b) => a + b, 0)
   const big = docs.filter((d) => d.kind === 'file').sort((a, b) => b.size_bytes - a.size_bytes).slice(0, 5)
-  const pct = Math.round((total / FREE_QUOTA) * 100)
+  const pct = Math.round((total / cap) * 100)
   return (
     <BottomSheet title="Depolama" onClose={onClose} testid="storage-sheet">
       <p className="small-text">
-        Bulutta <b>{fmtSize(total)}</b> / {fmtSize(FREE_QUOTA)} · %{pct}
+        Bulutta <b>{fmtSize(total)}</b> / {fmtSize(cap)} · %{pct}
         {exact ? '' : ' (bu cihazdaki kayıtlardan tahmin)'}
       </p>
-      <StorageBar usage={usage} />
+      <StorageBar usage={usage} cap={cap} />
       <ul className="rows">
         {BUCKETS.map((b) => (
           <li key={b.key} className="row">
