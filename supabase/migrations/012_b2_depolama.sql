@@ -9,3 +9,6 @@ create table if not exists public.b2_objects (
 create index if not exists b2_objects_owner on public.b2_objects (owner_id);
 alter table public.b2_objects enable row level security;
 -- Politika yok: anon/authenticated erişemez, service role erişir.
+
+-- Edge fonksiyonu (service_role) kota tablosuna yazabilsin
+grant select, insert, update, delete on table public.b2_objects to service_role;

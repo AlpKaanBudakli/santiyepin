@@ -30,13 +30,23 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: h })
   if (req.method !== 'POST') return json({ error: 'method' }, 405)
 
-  const keyId = Deno.env.get('B2_KEY_ID')
-  const appKey = Deno.env.get('B2_APP_KEY')
+  const keyId = Deno.env.get('B2_KEY_ID')?.trim()
+  const appKey = Deno.env.get('B2_APP_KEY')?.trim()
   if (!keyId || !appKey) return json({ error: 'not_configured' }, 503)
   const URL_ = Deno.env.get('SUPABASE_URL')!
   // Yeni (sb_secret/sb_publishable) ya da eski (service_role/anon) anahtar adları
-  const SECRET = Deno.env.get('SUPABASE_SECRET_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-  const PUBLIC = Deno.env.get('SUPABASE_PUBLISHABLE_KEY') ?? Deno.env.get('SUPABASE_ANON_KEY')!
+  const pickKey = (one: string, many: string) => {
+    const a = Deno.env.get(one)?.trim()
+    if (a) return a
+    try {
+      const o = JSON.parse(Deno.env.get(many) ?? '{}') as Record<string, string>
+      return o.default ?? Object.values(o)[0]
+    } catch {
+      return undefined
+    }
+  }
+  const SECRET = pickKey('SUPABASE_SECRET_KEY', 'SUPABASE_SECRET_KEYS') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+  const PUBLIC = pickKey('SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_PUBLISHABLE_KEYS') ?? Deno.env.get('SUPABASE_ANON_KEY')!
   const admin = createClient(URL_, SECRET, { auth: { persistSession: false } })
   const aws = new AwsClient({ accessKeyId: keyId, secretAccessKey: appKey, service: 's3', region: REGION })
 
@@ -104,7 +114,8 @@ Deno.serve(async (req) => {
       const r = await aws.fetch(objUrl(kind, name), { method: 'HEAD' })
       if (!r.ok) return json({ error: 'missing' }, 404)
       const bytes = Number(r.headers.get('content-length') ?? 0)
-      await admin.from('b2_objects').upsert({ path: `${kind}/${name}`, owner_id: name.split('/')[0], bytes })
+      const { error: ue } = await admin.from('b2_objects').upsert({ path: `${kind}/${name}`, owner_id: name.split('/')[0], bytes })
+      if (ue) return json({ error: 'db', detail: ue.message }, 500)
       return json({ ok: true, bytes })
     }
 
