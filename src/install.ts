@@ -29,7 +29,25 @@ export function isStandalone() {
   return window.matchMedia?.('(display-mode: standalone)').matches || window.matchMedia?.('(display-mode: window-controls-overlay)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
 }
 
+// Uygulama bu cihazda bir kez kurulu açıldıysa (ya da kurulduysa) tarayıcıdan girince de düğme çıkmasın
+const FLAG = 'sp:installed'
+const remember = () => {
+  try {
+    localStorage.setItem(FLAG, '1')
+  } catch {
+    /* özel mod */
+  }
+}
+const remembered = () => {
+  try {
+    return localStorage.getItem(FLAG) === '1'
+  } catch {
+    return false
+  }
+}
+
 if (typeof window !== 'undefined') {
+  if (isStandalone()) remember()
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault() // kendi düğmemizle soracağız
     deferred = e as PromptEvent
@@ -38,13 +56,16 @@ if (typeof window !== 'undefined') {
   window.addEventListener('appinstalled', () => {
     deferred = null
     installedNow = true
+    remember()
     emit()
   })
 }
 
 function mode(): InstallMode {
   if (installedNow || isStandalone()) return null
+  // tarayıcı kurulum penceresi sunuyorsa uygulama kaldırılmış demektir: düğme yine çıksın
   if (deferred) return 'prompt'
+  if (remembered()) return null
   if (isIOS) return isIOSSafari ? 'ios' : 'ios-other'
   return 'manual'
 }
@@ -67,7 +88,10 @@ export async function promptInstall(): Promise<boolean> {
   deferred = null
   await e.prompt()
   const r = await e.userChoice.catch(() => ({ outcome: 'dismissed' as const }))
-  if (r.outcome === 'accepted') installedNow = true
+  if (r.outcome === 'accepted') {
+    installedNow = true
+    remember()
+  }
   emit()
   return r.outcome === 'accepted'
 }
