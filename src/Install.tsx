@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { BottomSheet } from './Files'
 import { Icon } from './Icon'
-import { loadPref, savePref } from './data'
 import { isPhone, promptInstall, useInstall, type InstallMode } from './install'
 
 export const installLabel = isPhone ? 'Ana ekrana ekle' : 'Bilgisayara yükle'
@@ -24,7 +23,14 @@ export function useInstallAction() {
 /** Ana sayfanın üstünde, kapatılabilir küçük şerit */
 export function InstallBanner() {
   const { mode, run, ui } = useInstallAction()
-  const [hidden, setHidden] = useState(() => loadPref<boolean>('installHide', false))
+  // ✕ yalnızca bu açılış için gizler; uygulama kurulana kadar her açılışta yeniden çıkar
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return sessionStorage.getItem('sp:installHide') === '1'
+    } catch {
+      return false
+    }
+  })
   if (!mode || hidden) return ui
   return (
     <>
@@ -41,9 +47,13 @@ export function InstallBanner() {
         </button>
         <button
           className="icon-btn"
-          aria-label="Gizle"
+          aria-label="Şimdilik gizle"
           onClick={() => {
-            savePref('installHide', true)
+            try {
+              sessionStorage.setItem('sp:installHide', '1')
+            } catch {
+              /* özel mod */
+            }
             setHidden(true)
           }}
           data-testid="install-hide"
