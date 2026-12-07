@@ -1301,3 +1301,5 @@ body { -webkit-font-smoothing: antialiased; }
   width: 100%;
 }
 .code-links { display: flex; justify-content: space-between; }
+.username-form { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; }
+.username-form .row-btns { display: flex; gap: 8px; justify-content: flex-end; }

@@ -131,6 +131,22 @@ export function useSync(): SyncState {
 }
 export const getSyncState = () => state
 export const clearRecovery = () => set({ recovery: false })
+
+/** Kullanıcı adını değiştir. Paylaşımlar kimliğe (id) bağlı, ad değişince hiçbir erişim bozulmaz. */
+export async function changeUsername(raw: string): Promise<string | null> {
+  const u = raw.trim().replace(/^@/, '').toLocaleLowerCase('tr')
+  if (!/^[a-z0-9_.]{3,30}$/.test(u)) return 'Kullanıcı adı 3–30 karakter olmalı; sadece harf (Türkçe karakter olmadan), rakam, _ ve . kullan.'
+  const uid = state.session?.user.id
+  if (!uid) return 'Önce giriş yap.'
+  if (u === state.me) return null
+  const { data: free } = await supabase.rpc('username_available', { p_username: u })
+  if (free === false) return 'Bu kullanıcı adı alınmış.'
+  const { error } = await supabase.from('profiles').update({ username: u }).eq('id', uid)
+  if (error) return /duplicate|unique/i.test(error.message) ? 'Bu kullanıcı adı alınmış.' : /fetch|network/i.test(error.message) ? 'İnternet gerekiyor.' : error.message
+  writeLS('sp:me', u)
+  set({ me: u })
+  return null
+}
 /** Şifre sıfırlama kodu doğrulanınca yeni şifre ekranı açılsın */
 export const markRecovery = () => set({ recovery: true })
 
