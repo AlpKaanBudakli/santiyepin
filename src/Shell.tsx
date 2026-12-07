@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { openTour } from './Tour'
 import { useEffect, useRef, useState } from 'react'
 import { AccountSheet } from './Account'
 import { alive, db, exportBackup, type Sheet, type Unit } from './db'
@@ -444,6 +445,10 @@ export function MoreScreen() {
         <section className="menu-group">
           <h4 className="section-label">GÖRÜNÜM</h4>
           <Item onClick={() => setThemeOpen(true)} icon="palette" title="Tema ve görünüm" sub={`${{ sistem: 'Sistem', acik: 'Açık', koyu: 'Koyu', gunes: 'Güneş' }[theme.mode]} tema · vurgu rengi · yazı boyutu`} testid="theme-item" />
+        </section>
+        <section className="menu-group">
+          <h4 className="section-label">YARDIM</h4>
+          <Item onClick={openTour} icon="play" title="Nasıl kullanılır" sub="1 dakikalık tanıtım videosu" testid="tour-item" />
         </section>
         <section className="menu-group">
           <h4 className="section-label">CİHAZ</h4>

@@ -16,6 +16,7 @@ import { CalculatorScreen } from './Calculator'
 import { TrashScreen } from './Trash'
 import { BottomNav, MoreScreen, SideNav, TreeScreen, type SideKey, type TabKey } from './Shell'
 import { AskHost } from './Ask'
+import { TourHost } from './Tour'
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { err: Error | null }> {
   state = { err: null as Error | null }
@@ -129,6 +130,7 @@ export function App() {
         <Home />
       )}
       <AskHost />
+      <TourHost auto />
     </ErrorBoundary>
   )
   const body = nav ? (

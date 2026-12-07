@@ -149,6 +149,12 @@ const P: Record<string, React.ReactNode> = {
     </>
   ),
   test: <path d="M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3M7.5 14h9" />,
+  play: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M10 8.5v7l5.5-3.5z" />
+    </>
+  ),
 }
 
 export type IconName = keyof typeof P

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { Icon } from './Icon'
+import { openTour, TourHost } from './Tour'
 import { clearRecovery, setGuest, setRemember, supabase } from './sync'
 import { loadPref, savePref } from './data'
 import { createSampleProject } from './sample'
@@ -205,7 +207,11 @@ export function Login() {
             <p className="small-text muted">Hesapsız denerken veriler yalnızca bu cihazda tutulur. Sonra hesap açarsan hiçbiri kaybolmaz.</p>
           </div>
         )}
+        <button type="button" className="tour-link" onClick={openTour} data-testid="tour-login">
+          <Icon name="play" size={18} /> Nasıl çalışır? <span className="muted">1 dk video</span>
+        </button>
       </div>
+      <TourHost />
     </div>
   )
 }

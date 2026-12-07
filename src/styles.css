@@ -1143,3 +1143,97 @@ body { -webkit-font-smoothing: antialiased; }
 .trash-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
 .trash-del { color: var(--muted); }
 .trash-del:hover { color: #c92a2a; background: var(--late-bg); }
+
+/* Tanıtım videosu */
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: #1f2a37;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  padding: max(10px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  animation: tour-in 0.25s ease-out;
+}
+@keyframes tour-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.tour-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+.tour-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+  color: #cbd5e1;
+}
+.tour-skip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tour-skip:hover { background: rgba(255, 255, 255, 0.16); }
+.tour-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 0;
+}
+.tour-stage video {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 14px;
+  background: #1f2a37;
+}
+.tour-fail {
+  text-align: center;
+  max-width: 300px;
+  line-height: 1.5;
+}
+.tour-fail .muted { color: #94a3b8; }
+.tour-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+.tour-actions .btn { min-width: 140px; }
+.tour-actions .btn:not(.primary) {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+.tour-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 14px auto 0;
+  width: 100%;
+  min-height: 44px;
+  border: 1px dashed var(--line, #d9d3c5);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--accent, #c2410c);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.tour-link .muted { font-weight: 500; }
