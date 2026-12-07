@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { InstallBanner } from './Install'
 import { awaitingApproval, createUnit, type Unit } from './db'
 import { loadPref, savePref, useAll, type AllData } from './data'
 import { canEditOwner, canSeeOwner, useSync, type SyncState } from './sync'
@@ -65,6 +66,7 @@ export function Home() {
       </header>
       <main>
         <GuestBanner />
+        <InstallBanner />
         {sharedBy && <ShareBanner ro={ro} by={sharedBy} />}
         <label className="search">
           <Icon name="search" size={18} />

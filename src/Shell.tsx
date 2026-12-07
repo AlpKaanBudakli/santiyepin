@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { openTour } from './Tour'
+import { installLabel, useInstallAction } from './Install'
 import { useEffect, useRef, useState } from 'react'
 import { AccountSheet } from './Account'
 import { alive, db, exportBackup, type Sheet, type Unit } from './db'
@@ -371,6 +372,7 @@ export function MoreScreen() {
   const [acct, setAcct] = useState(false)
   const [themeOpen, setThemeOpen] = useState(false)
   const [theme] = useTheme()
+  const inst = useInstallAction()
   const taskBadge = useTaskBadge(pid)
   const [device, setDevice] = useState('')
   const checks = useLiveQuery(() => db.checks.filter(alive).count(), [])
@@ -452,6 +454,8 @@ export function MoreScreen() {
         </section>
         <section className="menu-group">
           <h4 className="section-label">CİHAZ</h4>
+          {inst.mode && <Item onClick={() => void inst.run()} icon="download" title={installLabel} sub="Uygulama gibi açılır, internetsiz de çalışır" testid="install-item" />}
+          {inst.ui}
           <Item
             onClick={async () => {
               const b = await exportBackup()

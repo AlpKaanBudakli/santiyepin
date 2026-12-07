@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Icon } from './Icon'
 import { openTour, TourHost } from './Tour'
+import { installLabel, useInstallAction } from './Install'
 import { clearRecovery, setGuest, setRemember, supabase } from './sync'
 import { loadPref, savePref } from './data'
 import { createSampleProject } from './sample'
@@ -33,6 +34,7 @@ function Logo() {
 }
 
 export function Login() {
+  const inst = useInstallAction()
   const wasGuest = loadPref<boolean>('wasGuest', false)
   const [mode, setMode] = useState<'giris' | 'kayit' | 'unuttum'>(() => {
     const m = loadPref<'giris' | 'kayit' | null>('loginMode', null)
@@ -207,9 +209,17 @@ export function Login() {
             <p className="small-text muted">Hesapsız denerken veriler yalnızca bu cihazda tutulur. Sonra hesap açarsan hiçbiri kaybolmaz.</p>
           </div>
         )}
-        <button type="button" className="tour-link" onClick={openTour} data-testid="tour-login">
-          <Icon name="play" size={18} /> Nasıl çalışır? <span className="muted">1 dk video</span>
-        </button>
+        <div className="login-extras">
+          <button type="button" className="tour-link" onClick={openTour} data-testid="tour-login">
+            <Icon name="play" size={18} /> Nasıl çalışır? <span className="muted">1 dk</span>
+          </button>
+          {inst.mode && (
+            <button type="button" className="tour-link" onClick={() => void inst.run()} data-testid="install-login">
+              <Icon name="download" size={18} /> {installLabel}
+            </button>
+          )}
+        </div>
+        {inst.ui}
       </div>
       <TourHost />
     </div>
