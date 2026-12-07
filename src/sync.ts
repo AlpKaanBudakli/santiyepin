@@ -419,7 +419,8 @@ async function push(uid: string) {
       if (t === 'units') rows = byDepth(rows, allUnits)
       const owners = new Map<string, string>()
       for (const r of rows) owners.set(r.id, await ownerOf(t, r, uid))
-      const send = async (list: AnyRow[]) => supabase.from(REMOTE[t]).upsert(list.map((r) => toRemote(t, r, owners.get(r.id)!)))
+      // defaultToNull: false — satırlarda olmayan sütunlar NULL değil, tablodaki varsayılan değerle yazılır
+      const send = async (list: AnyRow[]) => supabase.from(REMOTE[t]).upsert(list.map((r) => toRemote(t, r, owners.get(r.id)!)), { defaultToNull: false })
       let skipTable = false
       if (rows.length) {
         for (let attempt = 0; attempt < 4; attempt++) {
