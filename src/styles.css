@@ -1288,3 +1288,16 @@ body { -webkit-font-smoothing: antialiased; }
 @media (max-width: 420px) {
   .login-extras .tour-link .muted { display: none; }
 }
+.code-input {
+  font-size: 1.8rem;
+  letter-spacing: 0.4em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  padding: 10px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  width: 100%;
+}
+.code-links { display: flex; justify-content: space-between; }

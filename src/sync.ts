@@ -131,6 +131,8 @@ export function useSync(): SyncState {
 }
 export const getSyncState = () => state
 export const clearRecovery = () => set({ recovery: false })
+/** Şifre sıfırlama kodu doğrulanınca yeni şifre ekranı açılsın */
+export const markRecovery = () => set({ recovery: true })
 
 /** Hesapsız dene: giriş ekranını atla, her şey cihazda tutulur. */
 export function setGuest(v: boolean) {
