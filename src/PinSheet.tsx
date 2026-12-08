@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { fetchPhoto, getSyncState } from './sync'
-import { addClosePhoto, addPinPhoto, addSub, alive, approveSubDone, awaitingApproval, db, deletePin, isOverdue, patch, rejectSubDone, removePinPhoto, replacePhoto, setPinStatus, type Pin, type PinStatus } from './db'
+import { addClosePhoto, addPinPhoto, addSub, alive, approveSubDone, awaitingApproval, db, deletePin, isOverdue, patch, PURGED_AT, rejectSubDone, removePinPhoto, replacePhoto, setPinStatus, type Pin, type PinStatus } from './db'
 import { PhotoEditor } from './PhotoEditor'
 import { Typeahead } from './Suggest'
 import { shrinkImage, todayStr, trCompare, useObjectUrl } from './util'
@@ -140,6 +140,23 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
     }
   }
   const closeIds = pin.close_photo_ids ?? []
+  const noteRef = useRef<HTMLTextAreaElement>(null)
+
+  /** Kartı kapat: yazılanları kaydet. Yeni açılmış ve hiçbir şey girilmemiş eksik (yanlışlıkla dokunma) iz bırakmadan silinir. */
+  const finish = async () => {
+    if (!readOnly) {
+      const note = noteRef.current?.value ?? pin.note ?? ''
+      const p: Partial<Pin> = {}
+      if (title.trim() !== (pin.title ?? '')) p.title = title.trim() || null
+      if (note !== (pin.note ?? '')) p.note = note
+      if (Object.keys(p).length) await patch<Pin>('pins', pin.id, p)
+      const cur = (await db.pins.get(pin.id)) ?? pin
+      const blank =
+        !title.trim() && !note.trim() && !cur.photo_ids?.length && !cur.close_photo_ids?.length && !cur.subcontractor_id && !cur.due_date && cur.status === 'kirmizi'
+      if (blank && Date.now() - Date.parse(cur.created_at) < 15 * 60_000) await patch<Pin>('pins', pin.id, { deleted_at: PURGED_AT })
+    }
+    onClose()
+  }
 
   const saveTitle = (t: string) => {
     if (t.trim() !== (pin.title ?? '')) void patch<Pin>('pins', pin.id, { title: t.trim() || null })
@@ -169,7 +186,7 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
   const overdue = isOverdue(pin)
 
   return (
-    <div className="sheet-back" onClick={onClose}>
+    <div className="sheet-back" onClick={() => void finish()}>
       <div className="bottom-sheet pin-sheet" onClick={(e) => e.stopPropagation()} data-testid="pin-sheet">
         <div className="sheet-head">
           <span className={`pin-badge st-${pin.status}`}>{pin.pin_no}</span>
@@ -178,7 +195,7 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
             <br />
             <small className="muted">{place}</small>
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="Kapat">
+          <button className="icon-btn" onClick={() => void finish()} aria-label="Kapat">
             ✕
           </button>
         </div>
@@ -372,6 +389,7 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
         <label className="field">
           <span>Not</span>
           <textarea
+            ref={noteRef}
             rows={2}
             defaultValue={pin.note ?? ''}
             placeholder="Ayrıntı, ölçü, malzeme…"
@@ -386,16 +404,24 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
         </p>
 
         </fieldset>
-        {!readOnly && <button
-          className="btn danger"
-          onClick={async () => {
-            const at = await deletePin(pin.id)
-            onClose()
-            undoToast(`Eksik #${pin.pin_no} silindi`, at)
-          }}
-        >
-          Eksiği sil
-        </button>}
+        <div className="pin-foot">
+          {!readOnly && (
+            <button
+              className="btn danger"
+              onClick={async () => {
+                const at = await deletePin(pin.id)
+                onClose()
+                undoToast(`Eksik #${pin.pin_no} silindi`, at)
+              }}
+            >
+              Eksiği sil
+            </button>
+          )}
+          <button className="btn primary grow" onClick={() => void finish()} data-testid="pin-done">
+            {readOnly ? 'Kapat' : 'Tamam'}
+          </button>
+        </div>
+        {!readOnly && <p className="muted small-text center-text">Yazdıkların kendiliğinden kaydedilir.</p>}
       </div>
     </div>
   )

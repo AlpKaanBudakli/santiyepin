@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -545,7 +546,8 @@ function DocList({ docs, local, sub, onOpen, onMenu }: { docs: Doc[]; local: Set
 }
 
 export function BottomSheet({ title, onClose, children, testid }: { title: string; onClose: () => void; children: React.ReactNode; testid?: string }) {
-  return (
+  // body'ye taşınır: üst çubuk gibi kendi katmanı olan yerlerden açılsa da "+ Eksik" ve menülerin üstünde kalır
+  return createPortal(
     <div className="sheet-back" onClick={onClose}>
       <div className="bottom-sheet" onClick={(e) => e.stopPropagation()} data-testid={testid}>
         <div className="sheet-head">
@@ -556,7 +558,8 @@ export function BottomSheet({ title, onClose, children, testid }: { title: strin
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

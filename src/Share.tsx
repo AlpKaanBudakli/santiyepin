@@ -38,6 +38,7 @@ export function ShareScreen() {
 
   const load = useCallback(async () => {
     setErr('')
+    if (!navigator.onLine) return setErr('İnternet bağlantısı gerekiyor. Bağlanınca bu sayfa kendiliğinden yenilenir.')
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let res: { data: any[] | null; error: { message: string } | null } = await supabase
       .from('access_grants')
@@ -71,6 +72,9 @@ export function ShareScreen() {
 
   useEffect(() => {
     void load()
+    const on = () => void load()
+    window.addEventListener('online', on)
+    return () => window.removeEventListener('online', on)
   }, [load])
 
   const act = async (fn: () => PromiseLike<{ error: { message: string } | null }>, ok?: string) => {

@@ -461,7 +461,7 @@ export async function addPin(sheet_id: string, x: number, y: number): Promise<Pi
   const pin: Pin = {
     ...base(),
     sheet_id,
-    pin_no: all.reduce((m, p) => Math.max(m, p.pin_no), 0) + 1,
+    pin_no: all.filter((p) => p.deleted_at !== PURGED_AT).reduce((m, p) => Math.max(m, p.pin_no), 0) + 1, // boş diye atılan pimin numarası yeniden kullanılır
     x: Math.min(1, Math.max(0, x)),
     y: Math.min(1, Math.max(0, y)),
     status: 'kirmizi',

@@ -24,8 +24,9 @@ export const todayStr = () => {
 export function fmtSize(b: number): string {
   if (b < 1024) return `${b} B`
   if (b < 1024 * 1024) return `${(b / 1024).toFixed(0)} KB`
-  if (b < 1024 * 1024 * 1024) return `${(b / 1024 / 1024).toFixed(1)} MB`
-  return `${Number((b / 1024 / 1024 / 1024).toFixed(2))} GB`
+  // Türkçe ondalık virgül, gereksiz ",0" yok: 50 MB, 4,5 MB, 1,25 GB
+  if (b < 1024 * 1024 * 1024) return `${Number((b / 1024 / 1024).toFixed(1)).toLocaleString('tr')} MB`
+  return `${Number((b / 1024 / 1024 / 1024).toFixed(2)).toLocaleString('tr')} GB`
 }
 
 export const trCompare = (a: string, b: string) => a.localeCompare(b, 'tr', { numeric: true, sensitivity: 'base' })

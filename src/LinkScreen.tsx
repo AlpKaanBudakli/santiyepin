@@ -166,7 +166,7 @@ export function LinkScreen({ token }: { token: string }) {
             <b>{p.title || 'Eksik'}</b>
             <br />
             <small className="muted">
-              {[p.unit_path, p.unit_name].filter(Boolean).join(' › ')} · Pafta {p.code}
+              {p.unit_path || p.unit_name} · Pafta {p.code}
             </small>
           </div>
         </div>
