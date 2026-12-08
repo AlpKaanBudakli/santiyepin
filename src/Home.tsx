@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useDismiss } from './useDismiss'
 import { InstallBanner } from './Install'
 import { awaitingApproval, createUnit, type Unit } from './db'
 import { loadPref, savePref, useAll, type AllData } from './data'
@@ -532,6 +533,9 @@ function ProjectSwitcher({
 }) {
   const [name, setName] = useState('')
   const [pm, setPm] = useState<string | null>(null)
+  const pmRef = useRef<HTMLDivElement>(null)
+  const closePm = useCallback(() => setPm(null), [])
+  useDismiss(pmRef, pm !== null, closePm)
   const all = data.kids(null)
   const mine = all.filter((p) => !ownerLabel(p.owner_id, sync))
   const shared = all.filter((p) => !!ownerLabel(p.owner_id, sync))
@@ -562,13 +566,14 @@ function ProjectSwitcher({
             }}
             aria-label={`${p.name} seçenekleri`}
             data-testid="project-more"
+            data-menu-toggle
           >
             ⋯
           </button>
         )}
       </div>
       {pm === p.id && (
-        <div className="inline-add proj-acts">
+        <div className="inline-add proj-acts" ref={pmRef}>
           <button className="btn grow" onClick={() => (setPm(null), void renameProject(p))}>
             Adını değiştir
           </button>

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useDismiss } from './useDismiss'
 import { TablePanel, makeAggregator, progressOf } from './Table'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { loadPref, pushRecent, savePref, useAll } from './data'
@@ -60,6 +61,9 @@ function Sheets({ unit }: { unit: Unit }) {
   const [checkable, setCheckable] = useState<Sheet | null>(null)
   const [showOld, setShowOld] = useState(false)
   const [menu, setMenu] = useState<string | null>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const closeMenu = useCallback(() => setMenu(null), [])
+  useDismiss(menuRef, menu !== null, closeMenu)
 
   const pick = (code: string | null) => {
     revOf.current = code
@@ -184,11 +188,11 @@ function Sheets({ unit }: { unit: Unit }) {
                   {c ? `${c.red} açık · ${c.yellow} devam · ${c.green} bitti` : 'eksik yok'} · {fmtSize(s.file_size_bytes)}
                 </small>
               </a>
-              <button className="icon-btn edit-only" aria-label="Pafta menüsü" onClick={() => setMenu(menu === s.id ? null : s.id)}>
+              <button className="icon-btn edit-only" aria-label="Pafta menüsü" data-menu-toggle onClick={() => setMenu(menu === s.id ? null : s.id)}>
                 ⋯
               </button>
               {menu === s.id && (
-                <div className="row-menu">
+                <div className="row-menu" ref={menuRef}>
                   <button onClick={() => (setMenu(null), pick(s.code))}>Yeni revizyon yükle</button>
                   {s.revision > 1 && <button onClick={() => (setMenu(null), setAlign(s))}>Önceki revizyona göre hizala</button>}
                   <button

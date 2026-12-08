@@ -1,5 +1,6 @@
 import type React from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useDismiss } from './useDismiss'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { MARK_COLORS, addMarkLayer, addMarkup, addPin, alive, db, deleteMarkLayer, patch, softDelete, type MarkKind, type MarkLayer, type Markup } from './db'
 import { DrawBar } from './DrawBar'
@@ -13,7 +14,7 @@ import { loadPref, savePref } from './data'
 import { SyncBadge } from './Account'
 import { canEditOwner, useSync } from './sync'
 import { ShareBanner, ownerLabel } from './Home'
-import { askText } from './Ask'
+import { askConfirm, askText } from './Ask'
 
 interface Vis {
   pins: boolean
@@ -338,6 +339,9 @@ function LayersPanel({
 }) {
   const [name, setName] = useState('')
   const [menu, setMenu] = useState<string | null>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const closeMenu = useCallback(() => setMenu(null), [])
+  useDismiss(menuRef, menu !== null, closeMenu)
   const palette = useColors()
   const pdfOn = (l: PdfLayer) => vis.pdf[l.id] ?? l.visible
   const allPdf = (v: boolean) => setVis({ ...vis, pdf: Object.fromEntries(pdfLayers.map((l) => [l.id, v])) })
@@ -375,11 +379,11 @@ function LayersPanel({
                 {l.name} <small className="muted">· {n} çizim</small>
                 {activeId === l.id && <small className="active-tag">çizim buraya</small>}
               </button>
-              <button className="icon-btn edit-only" onClick={() => setMenu(menu === l.id ? null : l.id)} aria-label="Katman menüsü">
+              <button className="icon-btn edit-only" onClick={() => setMenu(menu === l.id ? null : l.id)} aria-label="Katman menüsü" data-menu-toggle>
                 ⋯
               </button>
               {menu === l.id && (
-                <div className="row-menu">
+                <div className="row-menu" ref={menuRef}>
                   <button
                     onClick={async () => {
                       setMenu(null)
@@ -398,7 +402,7 @@ function LayersPanel({
                     className="danger-text"
                     onClick={async () => {
                       setMenu(null)
-                      if (confirm(`“${l.name}” katmanı ve içindeki ${n} çizim silinsin mi?`)) await deleteMarkLayer(l.id)
+                      if (await askConfirm({ title: `“${l.name}” katmanı silinsin mi?`, message: `İçindeki ${n} çizim de silinir.`, ok: 'Sil', danger: true })) await deleteMarkLayer(l.id)
                     }}
                   >
                     Sil

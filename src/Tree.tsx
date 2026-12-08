@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
+import { useDismiss } from './useDismiss'
 import { createUnits, deleteUnit, patch, unitDeleteImpact, type Unit } from './db'
 import { loadPref, savePref, type AllData } from './data'
 import { Typeahead } from './Suggest'
@@ -46,6 +47,9 @@ function Node({ u, depth, data, open, toggle, adding, setAdding, expand }: NodeP
   const t = data.tally(u.id)
   const isOpen = !!open[u.id]
   const [menu, setMenu] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const closeMenu = useCallback(() => setMenu(false), [])
+  useDismiss(menuRef, menu, closeMenu)
   return (
     <div className={`tnode d${Math.min(depth, 4)}${isOpen ? ' open' : ''}`}>
       <div className="trow">
@@ -60,11 +64,11 @@ function Node({ u, depth, data, open, toggle, adding, setAdding, expand }: NodeP
           {t.red > 0 && <span className="cnt red">{t.red}</span>}
           {t.yellow > 0 && <span className="cnt yellow">{t.yellow}</span>}
         </a>
-        <button className="icon-btn tmore edit-only" onClick={() => setMenu((v) => !v)} aria-label="Bölüm menüsü">
+        <button className="icon-btn tmore edit-only" onClick={() => setMenu((v) => !v)} aria-label="Bölüm menüsü" data-menu-toggle>
           ⋯
         </button>
         {menu && (
-          <div className="row-menu" onMouseLeave={() => setMenu(false)}>
+          <div className="row-menu" ref={menuRef}>
             <button
               onClick={async () => {
                 setMenu(false)

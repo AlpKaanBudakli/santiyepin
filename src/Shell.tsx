@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { openTour } from './Tour'
+import { useDismiss } from './useDismiss'
 import { installLabel, useInstallAction } from './Install'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AccountSheet } from './Account'
 import { alive, db, exportBackup, type Sheet, type Unit } from './db'
 import { loadPref, savePref, useAll, type AllData } from './data'
@@ -551,6 +552,12 @@ export function SideNav({ active }: { active: SideKey | null }) {
   const [theme] = useTheme()
   const [name, setName] = useState('')
   const [pmenu, setPmenu] = useState<string | null>(null)
+  const popRef = useRef<HTMLDivElement>(null)
+  const closePop = useCallback(() => {
+    setMenu(false)
+    setPmenu(null)
+  }, [])
+  useDismiss(popRef, menu, closePop)
   const own = (o: string | null | undefined) => !o || o === 'local' || o === s.session?.user.id
   const project = pid && data ? data.byId.get(pid) : null
   const roots = data?.kids(null) ?? []
@@ -583,7 +590,7 @@ export function SideNav({ active }: { active: SideKey | null }) {
       </a>
 
       <div className="side-project">
-        <button className="side-proj-btn" onClick={() => setMenu((v) => !v)} aria-expanded={menu} data-testid="side-project">
+        <button className="side-proj-btn" onClick={() => setMenu((v) => !v)} aria-expanded={menu} data-testid="side-project" data-menu-toggle>
           <span className="proj-avatar small">{project ? project.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toLocaleUpperCase('tr')).join('') : '+'}</span>
           <span className="grow">
             <small>Proje</small>
@@ -592,7 +599,7 @@ export function SideNav({ active }: { active: SideKey | null }) {
           <span className="caret">▾</span>
         </button>
         {menu && (
-          <div className="side-pop" data-testid="side-project-menu">
+          <div className="side-pop" ref={popRef} data-testid="side-project-menu">
             {roots.map((r) => {
               const rt = data!.tally(r.id)
               return (
