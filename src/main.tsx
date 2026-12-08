@@ -10,6 +10,8 @@ import './styles.css'
 initTheme()
 registerSW({ immediate: true })
 startSync()
+// Tarayıcıdan, yer darlığında bile cihazdaki kayıtları (henüz gönderilmemiş eksikler, fotoğraflar) silmemesini iste
+void navigator.storage?.persist?.().catch(() => undefined)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

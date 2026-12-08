@@ -156,6 +156,8 @@ export interface OutboxRow {
   table: string
   row_id: string
   at: string
+  /** Değişen alanlar. Boş/yok = satırın tamamı gönderilir (yeni kayıt, silme vb.). */
+  fields?: string[] | null
 }
 
 class SantiyeDB extends Dexie {
@@ -249,10 +251,14 @@ type Named = 'units' | 'sheets' | 'pins' | 'checks' | 'logs' | 'subs' | 'mlayers
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const tableOf = (n: Named): Table<any, string> => db[n] as Table<any, string>
 
-/** Değişikliği gönderilecekler kuyruğuna yazar ve senkronu dürter. */
-export function mark(table: string, row_id: string) {
+/** Değişikliği gönderilecekler kuyruğuna yazar ve senkronu dürter.
+ *  fields verilirse yalnızca o alanlar gönderilir: aynı kaydı başka biri (ya da taşeron linki) başka alanlarda
+ *  değiştirdiyse onun değişikliği ezilmez. Kuyrukta "tamamı" bekleyen satır tamamı olarak kalır. */
+export async function mark(table: string, row_id: string, fields?: string[]) {
   queueMicrotask(() => window.dispatchEvent(new Event('santiye:dirty')))
-  return db.outbox.put({ table, row_id, at: nowIso() })
+  const cur = await db.outbox.get([table, row_id])
+  const f = fields?.length && (!cur || cur.fields?.length) ? [...new Set([...(cur?.fields ?? []), ...fields])] : null
+  return db.outbox.put({ table, row_id, at: nowIso(), fields: f })
 }
 
 function base(): Base {
@@ -263,7 +269,7 @@ function base(): Base {
 /** Bir satırı günceller, updated_at'i yeniler ve senkron kuyruğuna yazar. */
 export async function patch<T extends { id: string }>(name: Named, id: string, changes: Partial<T>) {
   await tableOf(name).update(id, { ...changes, updated_at: nowIso() })
-  await mark(name, id)
+  await mark(name, id, Object.keys(changes))
 }
 
 export const alive = <T extends { deleted_at: string | null }>(r: T) => !r.deleted_at

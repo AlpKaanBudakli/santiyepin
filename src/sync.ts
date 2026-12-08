@@ -395,6 +395,16 @@ async function revert(t: string, ids: string[]) {
   if (gone.length) await localTable(t).bulkDelete(gone)
 }
 
+const SKIP_FIELDS = new Set(['id', 'owner_id', 'created_at', 'updated_at'])
+
+/** İşleri en fazla n tanesi aynı anda olacak şekilde çalıştırır */
+async function inPool(jobs: (() => Promise<void>)[], n: number) {
+  let i = 0
+  await Promise.all(Array.from({ length: Math.min(n, jobs.length) }, async () => {
+    while (i < jobs.length) await jobs[i++]()
+  }))
+}
+
 async function push(uid: string) {
   await uploadFiles(uid)
   const outbox = await db.outbox.toArray()
@@ -415,7 +425,36 @@ async function push(uid: string) {
         await dropOutbox(chunk)
         continue
       }
-      let rows = (await localTable(t).bulkGet(chunk.map((c) => c.row_id))).filter((r): r is AnyRow => !!r)
+      // Kısmi değişiklikler: yalnızca değişen alanlar güncellenir (başkasının aynı kayıttaki değişikliği ezilmez)
+      let full = chunk
+      const partial = chunk.filter((c) => c.fields?.length)
+      if (partial.length) {
+        const prow = await localTable(t).bulkGet(partial.map((c) => c.row_id))
+        const fallback = new Set<string>()
+        const bad: string[] = []
+        await inPool(
+          partial.map((c, i) => async () => {
+            const r = prow[i]
+            if (!r) return
+            if (!r.owner_id || r.owner_id === 'local') return void fallback.add(r.id)
+            const body: AnyRow = {}
+            for (const f of c.fields!) if (!SKIP_FIELDS.has(f) && !missingCols.has(`${t}.${f}`) && f in r) body[f] = r[f]
+            if (!Object.keys(body).length) return
+            const { data, error } = await supabase.from(REMOTE[t]).update(body).eq('id', r.id).select('id')
+            if (error && isRls(error.message, error.code)) bad.push(r.id)
+            else if (error || !data?.length) fallback.add(r.id) // bulutta yok ya da alan sorunu: satırın tamamı gönderilir
+          }),
+          6,
+        )
+        if (bad.length) {
+          rejected += bad.length
+          await revert(t, bad)
+        }
+        await dropOutbox(partial.filter((c) => !fallback.has(c.row_id)))
+        full = chunk.filter((c) => !c.fields?.length || fallback.has(c.row_id))
+        if (!full.length) continue
+      }
+      let rows = (await localTable(t).bulkGet(full.map((c) => c.row_id))).filter((r): r is AnyRow => !!r)
       if (t === 'units') rows = byDepth(rows, allUnits)
       const owners = new Map<string, string>()
       for (const r of rows) owners.set(r.id, await ownerOf(t, r, uid))
@@ -456,7 +495,7 @@ async function push(uid: string) {
       if (skipTable) break
       // Henüz gönderilmemiş (local) satırlara bulut sahibini yaz
       for (const r of rows) if (r.owner_id === 'local') await localTable(t).update(r.id, { owner_id: owners.get(r.id) })
-      await dropOutbox(chunk)
+      await dropOutbox(full)
     }
   }
 }
@@ -564,7 +603,9 @@ async function pull(uid: string) {
     const ck = `cursor:${uid}:${remote}`
     let cursor = ((await db.settings.get(ck))?.value as string) ?? '1970-01-01T00:00:00Z'
     for (let guard = 0; guard < 100; guard++) {
-      let q = supabase.from(remote).select('*').gt('updated_at', cursor)
+      // İlk sayfada imleç 15 sn geriden başlar: aynı anda yazılıp geç onaylanan kayıtlar kaçmasın (tekrar gelenler zararsız)
+      const from = guard === 0 ? new Date(Math.max(0, Date.parse(cursor) - 15_000)).toISOString() : cursor
+      let q = supabase.from(remote).select('*').gt('updated_at', from)
       // Ayarlar kişiseldir: paylaşan kişinin ayarları benimkilerin üstüne yazılmasın
       if (remote === 'user_settings') q = q.eq('owner_id', uid)
       const { data, error } = await q.order('updated_at', { ascending: true }).limit(1000)
