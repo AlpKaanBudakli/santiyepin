@@ -490,7 +490,7 @@ function Welcome({ onCreated }: { onCreated: (id: string) => void }) {
             }}
             data-testid="sample-create"
           >
-            <Icon name="sparkle" size={18} /> {busy ? 'Hazırlanıyor…' : 'Örnek projeyle kurcala'}
+            <Icon name="sparkle" size={18} /> {busy ? 'Hazırlanıyor…' : 'Hazır örnek projeyi aç'}
           </button>
           {sync.session && (
             <p className="muted small-text">

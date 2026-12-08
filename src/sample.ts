@@ -98,7 +98,7 @@ const daysFrom = (n: number) => {
   return d.toISOString().slice(0, 10)
 }
 
-/** Kurcalamak için hazır proje: yapı ağacı, plan, eksikler, taşeronlar, testler, ilerleme ve dosya. Proje id'sini döner. */
+/** Denemek için hazır proje: yapı ağacı, plan, eksikler, taşeronlar, testler, ilerleme ve dosya. Proje id'sini döner. */
 export async function createSampleProject(): Promise<string> {
   const project = await createUnit(null, 'Proje', 'Örnek Konut Projesi')
   const a = await createUnit(project.id, '', 'A Blok')
