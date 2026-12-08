@@ -25,6 +25,12 @@ interface Vis {
 export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: string | null }) {
   const sheet = useLiveQuery(() => db.sheets.get(sheetId), [sheetId])
   const unit = useLiveQuery(async () => (sheet ? db.units.get(sheet.unit_id) : undefined), [sheet?.unit_id])
+  // paftanın projesi (izin sınırları proje bazında)
+  const projectId = useLiveQuery(async () => {
+    let u = sheet ? await db.units.get(sheet.unit_id) : undefined
+    for (let i = 0; u?.parent_id && i < 60; i++) u = await db.units.get(u.parent_id)
+    return u?.id ?? null
+  }, [sheet?.unit_id])
   const pins = useLiveQuery(() => db.pins.where('sheet_id').equals(sheetId).filter(alive).toArray(), [sheetId]) ?? []
   const layers = useLiveQuery(() => db.mlayers.where('sheet_id').equals(sheetId).filter(alive).sortBy('sort_order'), [sheetId]) ?? []
   const markups = useLiveQuery(() => db.markups.where('sheet_id').equals(sheetId).filter(alive).toArray(), [sheetId]) ?? []
@@ -83,7 +89,7 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
   if (sheet === undefined) return <div className="center-msg">Yükleniyor…</div>
   if (!sheet || sheet.deleted_at) return <div className="center-msg">Pafta bulunamadı.</div>
 
-  const ro = !canEditOwner(sheet.owner_id, sync)
+  const ro = !canEditOwner(sheet.owner_id, sync, 'plan', projectId ?? null)
   const sharedBy = ownerLabel(sheet.owner_id, sync)
   const layerOn = (l: MarkLayer) => vis.layers[l.id] !== false
   const shown = vis.pins ? applyFilter(pins, filter) : []

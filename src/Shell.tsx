@@ -8,7 +8,7 @@ import { alive, db, exportBackup, type Sheet, type Unit } from './db'
 import { loadPref, savePref, useAll, type AllData } from './data'
 import { Icon, type IconName } from './Icon'
 import { openPdfBlob } from './pdf'
-import { fetchSheetFile, setGuest, signOut, useSync, type SyncState } from './sync'
+import { canEditOwner, fetchSheetFile, setGuest, signOut, useSync, type SyncState } from './sync'
 import { Tree } from './Tree'
 import { ThemeSheet } from './Theme'
 import { useTheme } from './theme'
@@ -255,7 +255,10 @@ export function openCount(data: AllData, sheetId: string) {
 
 export function AddPinFab({ data, projectId }: { data: AllData; projectId: string | null }) {
   const [open, setOpen] = useState(false)
+  const sync = useSync()
   if (!projectId) return null
+  const owner = data.byId.get(projectId)?.owner_id
+  if (!canEditOwner(owner, sync, 'plan', projectId)) return null
   return (
     <>
       <button className="fab ext" onClick={() => setOpen(true)} data-testid="fab-pin">
@@ -330,10 +333,13 @@ export function PlanPicker({ data, projectId, onClose, title = 'Hangi plana eksi
 export function TreeScreen() {
   const data = useAll()
   const pid = useProjectId()
+  const sync = useSync()
   if (!data || pid === undefined) return <div className="center-msg">Yükleniyor…</div>
   const project = pid ? data.byId.get(pid) : null
+  // yapı ağacını (bölüm ekleme/adlandırma) düzenleme izni yoksa ekle/düzenle düğmeleri gizlenir
+  const ro = !!project && !canEditOwner(project.owner_id, sync, null, project.id)
   return (
-    <div className="page tabbed" data-testid="tree-screen">
+    <div className={`page tabbed${ro ? ' ro' : ''}`} data-testid="tree-screen">
       <header className="topbar">
         <BackButton fallback="#/" />
         <div className="top-title">

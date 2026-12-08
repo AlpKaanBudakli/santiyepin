@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+
+/** Bu sekmede yalnızca görüntüleme izni var mı (test/kayıt satırlarındaki alanlar kilitlenir) */
+const RoCtx = createContext(false)
 import { useDismiss } from './useDismiss'
 import { TablePanel, makeAggregator, progressOf } from './Table'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -342,6 +345,7 @@ function Checks({ unit }: { unit: Unit }) {
 }
 
 function CheckRow({ c, open, toggle }: { c: Check; open: boolean; toggle: () => void }) {
+  const ro = useContext(RoCtx)
   return (
     <li className="check">
       <div className="row clickable" onClick={toggle}>
@@ -351,7 +355,7 @@ function CheckRow({ c, open, toggle }: { c: Check; open: boolean; toggle: () => 
         <small className="muted">{CHECK_LABEL[c.status]}</small>
       </div>
       {open && (
-        <div className="check-body">
+        <fieldset className="check-body" disabled={ro}>
           <label className="field">
             Madde adı
             <input
@@ -380,18 +384,19 @@ function CheckRow({ c, open, toggle }: { c: Check; open: boolean; toggle: () => 
             <input defaultValue={c.approver_note ?? ''} onBlur={(e) => e.target.value !== (c.approver_note ?? '') && void patch<Check>('checks', c.id, { approver_note: e.target.value })} />
           </label>
           <button
-            className="btn danger small"
+            className="btn danger small edit-only"
             onClick={async () => undoToast(`“${c.title}” silindi`, await softDelete('checks', c.id))}
           >
             Maddeyi sil
           </button>
-        </div>
+        </fieldset>
       )}
     </li>
   )
 }
 
 function Logs({ unit }: { unit: Unit }) {
+  const ro = useContext(RoCtx)
   const logs = useLiveQuery(() => db.logs.where('unit_id').equals(unit.id).filter(alive).toArray(), [unit.id])
   const [folder, setFolder] = useState<string>('Hepsi')
   const [editId, setEditId] = useState<string | null>(null)
@@ -487,7 +492,7 @@ function Logs({ unit }: { unit: Unit }) {
               <LogEdit log={l} folders={folders} onDone={() => setEditId(null)} />
             </li>
           ) : (
-            <li key={l.id} className="row clickable" onClick={() => setEditId(l.id)} data-testid="log-row">
+            <li key={l.id} className={`row${ro ? '' : ' clickable'}`} onClick={() => !ro && setEditId(l.id)} data-testid="log-row">
               <span className="grow">
                 <small className="tag">{l.folder}</small> {l.title}
                 <br />
@@ -534,7 +539,11 @@ export function UnitScreen({ unitId, initialTab }: { unitId: string; initialTab?
     )
   const t = data.tally(unit.id)
   const kids = data.kids(unit.id)
-  const ro = !canEditOwner(unit.owner_id, sync)
+  const proj0 = data.rootOf(unit.id)
+  // her bölüm kendi iznine bakar: yapı (alt bölümler), plan, test, kayıt
+  const ed = (m: 'plan' | 'test' | 'kayit' | null) => canEditOwner(unit.owner_id, sync, m, proj0)
+  const ro = !ed(null) && !ed('plan') && !ed('test') && !ed('kayit')
+  const roCls = (m: 'plan' | 'test' | 'kayit' | null) => (ed(m) ? '' : 'ro')
   const sharedBy = ownerLabel(unit.owner_id, sync)
   const back = unit.parent_id && data.byId.get(unit.parent_id)?.parent_id ? `#/u/${unit.parent_id}` : '#/'
   const proj = data.rootOf(unit.id)
@@ -549,7 +558,7 @@ export function UnitScreen({ unitId, initialTab }: { unitId: string; initialTab?
   const TABS: [Tab, string][] = ALL_TABS.filter((x) => x[2]).map(([k, l]) => [k, l])
   const shownTab: Tab = TABS.some(([k]) => k === tab) ? tab : (TABS[0]?.[0] ?? 'tablo')
   return (
-    <div className={`page${ro ? ' ro' : ''}`}>
+    <div className="page">
       <header className="topbar">
         <a className="icon-btn" href={back} aria-label="Geri">
           ←
@@ -585,7 +594,7 @@ export function UnitScreen({ unitId, initialTab }: { unitId: string; initialTab?
             </div>
           )
         })()}
-        <div className="kids-bar" data-testid="kids-bar">
+        <div className={`kids-bar ${roCls(null)}`} data-testid="kids-bar">
           {kids.map((k) => {
             const kt = data.tally(k.id)
             return (
@@ -600,7 +609,11 @@ export function UnitScreen({ unitId, initialTab }: { unitId: string; initialTab?
             {kidsEdit ? 'Kapat' : kids.length ? '＋ / düzenle' : '＋ Alt bölüm ekle'}
           </button>
         </div>
-        {kidsEdit && <Tree data={data} rootId={unit.id} rootLabel={`${unit.name} içine bölüm ekle`} />}
+        {kidsEdit && (
+          <div className={roCls(null)}>
+            <Tree data={data} rootId={unit.id} rootLabel={`${unit.name} içine bölüm ekle`} />
+          </div>
+        )}
         <nav className="tabs" role="tablist">
           {TABS.map(([k, l]) => (
             <button key={k} role="tab" aria-selected={shownTab === k} className={`tab${shownTab === k ? ' on' : ''}`} onClick={() => (setTblGroup(undefined), setTab(k))} data-testid={`tab-${k}`}>
@@ -608,10 +621,26 @@ export function UnitScreen({ unitId, initialTab }: { unitId: string; initialTab?
             </button>
           ))}
         </nav>
-        {shownTab === 'plan' && <Sheets unit={unit} />}
+        {shownTab === 'plan' && (
+          <div className={roCls('plan')}>
+            <Sheets unit={unit} />
+          </div>
+        )}
         {shownTab === 'eksik' && <PinPanel data={data} rootId={unit.id} title={data.byId.get(data.rootOf(unit.id))?.name ?? ''} />}
-        {shownTab === 'test' && <Checks unit={unit} />}
-        {shownTab === 'kayit' && <Logs unit={unit} />}
+        {shownTab === 'test' && (
+          <div className={roCls('test')}>
+            <RoCtx.Provider value={!ed('test')}>
+              <Checks unit={unit} />
+            </RoCtx.Provider>
+          </div>
+        )}
+        {shownTab === 'kayit' && (
+          <div className={roCls('kayit')}>
+            <RoCtx.Provider value={!ed('kayit')}>
+              <Logs unit={unit} />
+            </RoCtx.Provider>
+          </div>
+        )}
         {shownTab === 'tablo' && <TablePanel key={tblGroup ?? 'x'} data={data} rootId={unit.id} initialGroup={tblGroup} />}
       </main>
     </div>

@@ -1,3 +1,4 @@
+import type { ModuleKey } from './scopes'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { TRASH_DAYS, db, restoreDeleted } from './db'
@@ -109,12 +110,12 @@ export function TrashScreen() {
         <p className="muted small-text trash-note">
           Silinenler {TRASH_DAYS} gün burada bekler; “Geri al” deyince birlikte silinen her şeyiyle eski yerine döner. Süresi dolanlar kalıcı olarak silinir ve yer açılır.
         </p>
-        {list && list.some((e) => canEditOwner(e.owner, sync)) && (
+        {list && list.some((e) => canEditOwner(e.owner, sync, trashModule(e.kind))) && (
           <div className="trash-actions">
             <button
               className="btn small danger"
               onClick={async () => {
-                const mine = list.filter((e) => canEditOwner(e.owner, sync))
+                const mine = list.filter((e) => canEditOwner(e.owner, sync, trashModule(e.kind)))
                 const n = mine.reduce((a, e) => a + e.count, 0)
                 if (!(await askConfirm({ title: 'Çöp kutusu boşaltılsın mı?', message: `${mine.length} silme işlemi (toplam ${n} öğe) kalıcı olarak silinir ve dosyaları buluttan kaldırılır. Bu işlem geri alınamaz.`, ok: 'Kalıcı olarak sil', danger: true }))) return
                 setBusy('*')
@@ -138,7 +139,7 @@ export function TrashScreen() {
         ) : (
           <ul className="rows trash-list">
             {list.map((e) => {
-              const can = canEditOwner(e.owner, sync)
+              const can = canEditOwner(e.owner, sync, trashModule(e.kind))
               return (
                 <li key={e.kind + e.at + e.name} className="row" data-testid="trash-row">
                   <span className="trash-ic">
@@ -195,4 +196,15 @@ export function TrashScreen() {
       </main>
     </div>
   )
+}
+
+/** Çöpteki kaydın hangi bölüme ait olduğu (geri alma / kalıcı silme izni o bölümün düzenleme iznine bakar) */
+function trashModule(kind: string): ModuleKey | null {
+  if (kind === 'Pafta' || kind === 'Eksik') return 'plan'
+  if (kind === 'Test maddesi') return 'test'
+  if (kind === 'Kayıt') return 'kayit'
+  if (kind === 'Klasör' || kind === 'Not' || kind === 'Bağlantı' || kind === 'Dosya') return 'dosya'
+  if (kind === 'Yapılacak') return 'yapilacak'
+  if (kind === 'Taşeron') return 'taseron'
+  return null
 }

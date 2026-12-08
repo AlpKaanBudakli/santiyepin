@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { SUPABASE_KEY, SUPABASE_URL } from './config'
 import { b2Download, b2Remove, b2Upload, b2Usage, type Kind } from './b2'
 import { db, expiredTrash, purgeDeleted, type Doc, type FileRow, type Sheet } from './db'
-import { scopeAllows, type ModuleKey, type Scope } from './scopes'
+import { scopeAllows, scopeEdits, type ModuleKey, type Scope } from './scopes'
 
 /* ---------- "Beni hatırla": oturum kalıcı mı, yalnızca bu açılışlık mı ---------- */
 
@@ -162,9 +162,9 @@ export function canEditOwner(owner: string | null | undefined, s: SyncState = st
   if (!owner || owner === 'local') return true
   const uid = s.session?.user.id
   if (!uid || owner === uid) return true
-  if (s.access[owner] !== 'duzenleyici') return false
   const sc = s.scopes[owner]
-  return !sc || scopeAllows(sc, module, project)
+  if (!sc) return s.access[owner] === 'duzenleyici'
+  return scopeEdits(sc, module, project)
 }
 export function useCanEdit(owner: string | null | undefined, module?: ModuleKey | null, project?: string | null) {
   const s = useSync()
@@ -466,7 +466,8 @@ async function push(uid: string) {
 let purgedThisSession = false
 
 async function refreshAccess(uid: string) {
-  let res = await supabase.from('access_grants').select('owner_id, requester_id, status, role, projects, modules, expires_at')
+  let res = await supabase.from('access_grants').select('owner_id, requester_id, status, role, projects, modules, edit_modules, expires_at')
+  if (res.error && /edit_modules/.test(res.error.message)) res = await supabase.from('access_grants').select('owner_id, requester_id, status, role, projects, modules, expires_at')
   if (res.error && /projects|modules|expires_at/.test(res.error.message)) res = await supabase.from('access_grants').select('owner_id, requester_id, status, role')
   if (res.error && /role/.test(res.error.message)) res = await supabase.from('access_grants').select('owner_id, requester_id, status')
   if (res.error) return
@@ -477,7 +478,7 @@ async function refreshAccess(uid: string) {
   for (const g of (res.data ?? []) as AnyRow[]) {
     if (g.requester_id === uid && g.status === 'onaylandi' && !(g.expires_at && new Date(g.expires_at).getTime() <= now)) {
       access[g.owner_id] = (g.role as Role) ?? 'izleyici'
-      scopes[g.owner_id] = { role: access[g.owner_id], projects: g.projects ?? null, modules: g.modules ?? null, expires_at: g.expires_at ?? null }
+      scopes[g.owner_id] = { role: access[g.owner_id], projects: g.projects ?? null, modules: g.modules ?? null, edit_modules: g.edit_modules ?? null, expires_at: g.expires_at ?? null }
     }
     if (g.owner_id === uid && g.status === 'bekliyor') incoming++
   }

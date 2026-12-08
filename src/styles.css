@@ -107,6 +107,7 @@ input, select, textarea {
 }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: .88rem; color: var(--muted); margin: 10px 0; }
 .check-body { padding: 4px 0 10px 18px; display: flex; flex-direction: column; gap: 6px; }
+fieldset.check-body { border: 0; margin: 0; min-width: 0; }
 .filters { display: flex; gap: 6px; overflow-x: auto; padding: 6px 12px; scrollbar-width: none; }
 .card .filters { padding: 0 0 8px; }
 .chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: .88rem; white-space: nowrap; }
@@ -1303,3 +1304,20 @@ body { -webkit-font-smoothing: antialiased; }
 .code-links { display: flex; justify-content: space-between; }
 .username-form { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; }
 .username-form .row-btns { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* Erişim sınırları: bölüm bazında görmez / görür / düzenler */
+.perm-table { display: grid; gap: 2px; margin: 10px 0 6px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.perm-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; background: var(--card); }
+.perm-row + .perm-row { border-top: 1px solid var(--line); }
+.perm-row .grow { display: flex; flex-direction: column; min-width: 0; }
+.perm-row small { font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seg.mini { flex: none; }
+.seg.mini .seg-btn { padding: 6px 9px; font-size: 0.82rem; min-height: 34px; }
+.seg.mini .seg-btn.on.lv-yok { background: var(--soft); color: var(--muted); }
+.seg.mini .seg-btn.on.lv-gor { background: color-mix(in srgb, #2563eb 18%, var(--card)); color: color-mix(in srgb, #2563eb 75%, var(--ink)); }
+.seg.mini .seg-btn.on.lv-duzenle { background: var(--accent); color: #fff; }
+@media (max-width: 420px) {
+  .perm-row { flex-direction: column; align-items: stretch; gap: 6px; }
+  .seg.mini { display: flex; }
+  .seg.mini .seg-btn { flex: 1; }
+}

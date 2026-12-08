@@ -5,7 +5,7 @@ import { supabase, syncSoon, useSync, type Role } from './sync'
 import { SyncBadge } from './Account'
 import { db } from './db'
 import { BottomSheet } from './Files'
-import { DEFAULT_MODULES, MODULES, ROLE_LABEL, scopeSummary, type ModuleKey, type Scope } from './scopes'
+import { DEFAULT_MODULES, EDIT_ROWS, MODULES, levelsOf, scopeFromLevels, scopeSummary, type EditKey, type Level, type Scope } from './scopes'
 import { trCompare } from './util'
 
 interface Grant {
@@ -17,6 +17,7 @@ interface Grant {
   created_at: string
   projects: string[] | null
   modules: string[] | null
+  edit_modules: string[] | null
   expires_at: string | null
 }
 
@@ -40,8 +41,11 @@ export function ShareScreen() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let res: { data: any[] | null; error: { message: string } | null } = await supabase
       .from('access_grants')
-      .select('id, owner_id, requester_id, status, role, created_at, projects, modules, expires_at')
+      .select('id, owner_id, requester_id, status, role, created_at, projects, modules, edit_modules, expires_at')
       .order('created_at', { ascending: false })
+    if (res.error && /edit_modules/.test(res.error.message)) {
+      res = await supabase.from('access_grants').select('id, owner_id, requester_id, status, role, created_at, projects, modules, expires_at').order('created_at', { ascending: false })
+    }
     if (res.error && /projects|modules|expires_at/.test(res.error.message)) {
       setNoScope(true)
       res = await supabase.from('access_grants').select('id, owner_id, requester_id, status, role, created_at').order('created_at', { ascending: false })
@@ -54,7 +58,7 @@ export function ShareScreen() {
       setErr(/fetch|network/i.test(res.error.message) ? 'İnternet bağlantısı gerekiyor.' : res.error.message)
       return
     }
-    const list = (res.data ?? []).map((g) => ({ projects: null, modules: null, expires_at: null, ...g, role: g.role ?? 'izleyici' })) as Grant[]
+    const list = (res.data ?? []).map((g) => ({ projects: null, modules: null, edit_modules: null, expires_at: null, ...g, role: g.role ?? 'izleyici' })) as Grant[]
     setGrants(list)
     const ids = [...new Set(list.flatMap((g) => [g.owner_id, g.requester_id]))].filter((x) => x !== uid)
     if (ids.length) {
@@ -206,7 +210,7 @@ export function ShareScreen() {
                   <b>{name(g.requester_id)}</b>
                   <div className="scope-tags">
                     {sum.map((t, i) => (
-                      <span key={i} className={`scope-tag${t === 'Süresi doldu' ? ' late' : !g.modules && i === 2 ? ' wide' : ''}`}>
+                      <span key={i} className={`scope-tag${t === 'Süresi doldu' ? ' late' : t === 'Tam erişim' ? ' wide' : ''}`}>
                         {t}
                       </span>
                     ))}
@@ -272,7 +276,7 @@ export function ShareScreen() {
               () =>
                 supabase
                   .from('access_grants')
-                  .update(noScope ? { status: 'onaylandi', role: sc.role, decided_at: new Date().toISOString() } : { status: 'onaylandi', role: sc.role, projects: sc.projects, modules: sc.modules, expires_at: sc.expires_at, ...(wasPending ? { decided_at: new Date().toISOString() } : {}) })
+                  .update(noScope ? { status: 'onaylandi', role: sc.role, decided_at: new Date().toISOString() } : { status: 'onaylandi', role: sc.role, projects: sc.projects, modules: sc.modules, edit_modules: sc.edit_modules ?? null, expires_at: sc.expires_at, ...(wasPending ? { decided_at: new Date().toISOString() } : {}) })
                   .eq('id', edit.id),
               wasPending ? 'Onaylandı. Sadece seçtiğin sınırlar içinde görebilir.' : 'Sınırlar güncellendi.',
             )
@@ -295,12 +299,14 @@ function GrantSheet({ grant, who, projects, onClose, onSave }: { grant: Grant; w
       return null
     }
   })()
-  const [role, setRole] = useState<Role>(grant.role ?? 'izleyici')
+  // Her bölüm için görmez / görür / düzenler
+  const [lv, setLv] = useState<Record<EditKey, Level>>(() =>
+    fresh && !grant.modules ? levelsOf({ role: 'izleyici', modules: DEFAULT_MODULES, edit_modules: [] }) : levelsOf(grant),
+  )
   const [all, setAll] = useState(fresh ? false : grant.projects === null)
   const [picked, setPicked] = useState<string[]>(() =>
     grant.projects ?? (fresh ? (current && sorted.some((p) => p.id === current) ? [current] : sorted.slice(0, 1).map((p) => p.id)) : sorted.map((p) => p.id)),
   )
-  const [mods, setMods] = useState<ModuleKey[]>(() => (grant.modules ? (grant.modules as ModuleKey[]) : fresh ? DEFAULT_MODULES : MODULES.map((m) => m.k)))
   const initialDays = grant.expires_at ? 'tarih' : 'suresiz'
   const [exp, setExp] = useState<'suresiz' | '7' | '30' | '90' | 'tarih'>(initialDays)
   const [date, setDate] = useState(grant.expires_at ? grant.expires_at.slice(0, 10) : '')
@@ -311,18 +317,43 @@ function GrantSheet({ grant, who, projects, onClose, onSave }: { grant: Grant; w
     return new Date(Date.now() + Number(exp) * 864e5).toISOString()
   }
   const valid = (all || picked.length > 0) && (exp !== 'tarih' || !!date)
-  const preview = scopeSummary({ role, projects: all ? null : picked, modules: mods, expires_at: expiresAt() }, (id) => projects.find((p) => p.id === id)?.name)
+  const fields = scopeFromLevels(lv)
+  const preview = scopeSummary({ ...fields, projects: all ? null : picked, expires_at: expiresAt() }, (id) => projects.find((p) => p.id === id)?.name)
+  const allAt = (l: Level) => EDIT_ROWS.every((r) => lv[r.k] === l || (r.k === 'yapi' && l === 'gor' && lv.yapi === 'gor'))
+  const preset: 'tam' | 'gor' | 'ozel' = allAt('duzenle') ? 'tam' : allAt('gor') ? 'gor' : 'ozel'
+  const setAllTo = (l: Level) => setLv(Object.fromEntries(EDIT_ROWS.map((r) => [r.k, l])) as Record<EditKey, Level>)
   return (
     <BottomSheet title={fresh ? `${who} için erişim` : `${who} · sınırlar`} onClose={onClose} testid="grant-sheet">
       <h4 className="section-label">YETKİ</h4>
       <div className="seg">
-        {(['izleyici', 'duzenleyici'] as Role[]).map((r) => (
-          <button key={r} className={`seg-btn${role === r ? ' on dark' : ''}`} onClick={() => setRole(r)} data-testid={`role-${r}`}>
-            {ROLE_LABEL[r]}
-          </button>
+        <button className={`seg-btn${preset === 'tam' ? ' on dark' : ''}`} onClick={() => setAllTo('duzenle')} data-testid="preset-full">
+          Tam erişim
+        </button>
+        <button className={`seg-btn${preset === 'gor' ? ' on dark' : ''}`} onClick={() => setAllTo('gor')} data-testid="preset-view">
+          Sadece görüntüleme
+        </button>
+        <button className={`seg-btn${preset === 'ozel' ? ' on dark' : ''}`} disabled={preset !== 'ozel'} data-testid="preset-custom">
+          Özel
+        </button>
+      </div>
+      <div className="perm-table" data-testid="perm-table">
+        {EDIT_ROWS.map((r) => (
+          <div key={r.k} className="perm-row">
+            <span className="grow">
+              <b>{r.label}</b>
+              <small className="muted">{r.sub}</small>
+            </span>
+            <div className="seg mini" role="radiogroup" aria-label={r.label}>
+              {(r.k === 'yapi' ? (['gor', 'duzenle'] as Level[]) : (['yok', 'gor', 'duzenle'] as Level[])).map((l) => (
+                <button key={l} role="radio" aria-checked={lv[r.k] === l} className={`seg-btn${lv[r.k] === l ? ` on lv-${l}` : ''}`} onClick={() => setLv({ ...lv, [r.k]: l })} data-testid={`perm-${r.k}-${l}`}>
+                  {{ yok: 'Görmez', gor: 'Görür', duzenle: 'Düzenler' }[l]}
+                </button>
+              ))}
+            </div>
+          </div>
         ))}
       </div>
-      <p className="muted small-text">{role === 'izleyici' ? 'Görür, rapor alır; hiçbir şeyi değiştiremez.' : 'Aşağıda seçtiğin bölümlerde ekleyip düzenleyebilir. Kalıcı silme yalnızca sende.'}</p>
+      <p className="muted small-text">Düzenleyebildiği yerde ekler, değiştirir ve çöp kutusuna atar. Kalıcı silme yalnızca sende.</p>
 
       <h4 className="section-label">PROJELER</h4>
       <label className="check-line">
@@ -341,19 +372,6 @@ function GrantSheet({ grant, who, projects, onClose, onSave }: { grant: Grant; w
       <label className="check-line">
         <input type="radio" checked={all} onChange={() => setAll(true)} data-testid="scope-all-projects" /> Tüm projelerim <small className="muted">(ileride açacakların da dahil)</small>
       </label>
-
-      <h4 className="section-label">NELERİ GÖREBİLİR</h4>
-      <label className="check-line disabled">
-        <input type="checkbox" checked disabled /> Yapı ağacı <small className="muted">(blok, kat, daire adları — her zaman)</small>
-      </label>
-      {MODULES.map((m) => (
-        <label key={m.k} className="check-line">
-          <input type="checkbox" checked={mods.includes(m.k)} onChange={() => setMods(toggle(mods, m.k))} data-testid={`mod-${m.k}`} />
-          <span>
-            {m.label} <small className="muted">· {m.sub}</small>
-          </span>
-        </label>
-      ))}
 
       <h4 className="section-label">SÜRE</h4>
       <div className="chip-row">
@@ -385,7 +403,7 @@ function GrantSheet({ grant, who, projects, onClose, onSave }: { grant: Grant; w
           ))}
         </div>
       </div>
-      <button className="btn primary wide" disabled={!valid} onClick={() => void onSave({ role, projects: all ? null : picked, modules: mods, expires_at: expiresAt() })} data-testid="grant-save">
+      <button className="btn primary wide" disabled={!valid} onClick={() => void onSave({ ...fields, projects: all ? null : picked, expires_at: expiresAt() })} data-testid="grant-save">
         {fresh ? 'Onayla' : 'Kaydet'}
       </button>
     </BottomSheet>

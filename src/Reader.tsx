@@ -35,7 +35,7 @@ const MAX_ZOOM = 5
 
 export function ReaderScreen({ docId, page: startPage }: { docId: string; page: number | null }) {
   const doc = useLiveQuery(() => db.docs.get(docId), [docId])
-  const canEdit = useCanEdit(doc?.owner_id)
+  const canEdit = useCanEdit(doc?.owner_id, 'dosya', doc?.project_id)
   const [pdf, setPdf] = useState<PdfDoc | null>(null)
   const [err, setErr] = useState('')
   const [sizes, setSizes] = useState<Size[]>([])
