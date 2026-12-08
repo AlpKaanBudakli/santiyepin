@@ -265,7 +265,7 @@ a.row { color: inherit; }
 .report-btn { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .card-head h3 small { font-weight: 400; font-size: .8rem; }
 .link-btn { background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; padding: 8px 0; cursor: pointer; }
-.first-hint { position: fixed; left: 12px; right: 12px; bottom: calc(72px + env(safe-area-inset-bottom)); background: var(--ink); color: var(--on-ink); border-radius: 10px; padding: 8px 12px; font-size: .85rem; text-align: center; pointer-events: none; z-index: 4; }
+.first-hint { position: fixed; left: 12px; right: 12px; margin: 0 auto; max-width: 460px; bottom: calc(104px + env(safe-area-inset-bottom)); background: var(--ink); color: var(--on-ink); border-radius: 10px; padding: 8px 12px; font-size: .85rem; text-align: center; pointer-events: none; z-index: 4; }
 .sub-card h3 { margin: 0; }
 .sub-stats { margin: 4px 0 10px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .inline-add.wrap { flex-wrap: wrap; }
@@ -1338,3 +1338,29 @@ body { -webkit-font-smoothing: antialiased; }
 .page-check.on { background: var(--accent); border-color: var(--accent); }
 .block { display: block; }
 .sticky-foot { position: sticky; bottom: 0; background: var(--surface, var(--card)); padding-top: 8px; }
+
+/* Kısa ekranlı dizüstüler (1366×768 gibi): kenar menü kaydırmadan sığsın */
+@media (min-width: 1024px) and (max-height: 780px) {
+  .side-nav { padding-top: 10px; gap: 4px; }
+  .side-brand { padding: 0 8px 6px; }
+  .side-add { margin: 4px 0 2px; padding-top: 9px; padding-bottom: 9px; }
+  .side-item { padding: 7px 12px; }
+  .side-foot { padding-top: 8px; gap: 6px; }
+  .side-theme { width: 38px; height: 38px; }
+  .side-avatar { width: 30px; height: 30px; }
+  .side-account { padding: 6px 8px; }
+}
+@media (min-width: 1024px) and (max-height: 640px) {
+  .side-brand small, .side-proj-btn small { display: none; }
+  .side-item { padding: 5px 12px; }
+}
+
+/* Eksik kartı: Tamam / Sil her zaman görünür (büyük yazıda, uzun notta kaydırmadan) */
+.bottom-sheet.pin-sheet { padding-bottom: 0; scroll-padding-bottom: 120px; }
+.pin-foot-wrap {
+  position: sticky; bottom: 0; z-index: 1; background: var(--card);
+  margin: 6px -14px 0; padding: 2px 14px calc(10px + env(safe-area-inset-bottom));
+  box-shadow: 0 -10px 14px -12px #0004;
+}
+.pin-foot-wrap .pin-foot { margin-top: 8px; }
+.pin-foot-wrap p { margin: 6px 0 0; }

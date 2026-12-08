@@ -1,7 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { fetchPhoto, getSyncState } from './sync'
-import { addClosePhoto, addPinPhoto, addSub, alive, approveSubDone, awaitingApproval, db, deletePin, isOverdue, patch, PURGED_AT, rejectSubDone, removePinPhoto, replacePhoto, setPinStatus, type Pin, type PinStatus } from './db'
+import {
+  addClosePhoto,
+  addPinPhoto,
+  addSub,
+  alive,
+  approveSubDone,
+  awaitingApproval,
+  db,
+  deletePin,
+  isOverdue,
+  patch,
+  PURGED_AT,
+  rejectSubDone,
+  removePinPhoto,
+  replacePhoto,
+  setPinStatus,
+  type Pin,
+  type PinStatus,
+} from './db'
 import { PhotoEditor } from './PhotoEditor'
 import { Typeahead } from './Suggest'
 import { shrinkImage, todayStr, trCompare, useObjectUrl } from './util'
@@ -66,18 +84,20 @@ function Photo({ id, owner, onRemove, readOnly, onCopy }: { id: string; owner: s
               ✎ Üzerine çiz
             </button>
           )}
-          {!readOnly && <button
-            className="btn danger"
-            onClick={(e) => {
-              e.stopPropagation()
-              if (confirm('Fotoğraf silinsin mi?')) {
-                setBig(false)
-                onRemove()
-              }
-            }}
-          >
-            Fotoğrafı sil
-          </button>}
+          {!readOnly && (
+            <button
+              className="btn danger"
+              onClick={(e) => {
+                e.stopPropagation()
+                if (confirm('Fotoğraf silinsin mi?')) {
+                  setBig(false)
+                  onRemove()
+                }
+              }}
+            >
+              Fotoğrafı sil
+            </button>
+          )}
         </div>
       )}
     </>
@@ -86,7 +106,8 @@ function Photo({ id, owner, onRemove, readOnly, onCopy }: { id: string; owner: s
 
 /** Sık kullanılan başlıklar ve taşeronlar: sahada aynı şeyleri tekrar tekrar yazmamak için. */
 /** Taşeron listesi pimin sahibine göre: paylaşılan projede o hesabın taşeronları görünür. */
-const sameOwner = (a: string, b: string) => (a === 'local' ? 'me' : a) === (b === 'local' ? 'me' : b) || (a === 'local' && b === getSyncState().session?.user.id) || (b === 'local' && a === getSyncState().session?.user.id)
+const sameOwner = (a: string, b: string) =>
+  (a === 'local' ? 'me' : a) === (b === 'local' ? 'me' : b) || (a === 'local' && b === getSyncState().session?.user.id) || (b === 'local' && a === getSyncState().session?.user.id)
 
 function useSuggestions(owner: string) {
   return useLiveQuery(async () => {
@@ -99,7 +120,10 @@ function useSuggestions(owner: string) {
       if (t) titleCount.set(t, (titleCount.get(t) ?? 0) + 1)
       if (p.subcontractor_id) subCount.set(p.subcontractor_id, (subCount.get(p.subcontractor_id) ?? 0) + 1)
     }
-    const titles = [...titleCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map((x) => x[0])
+    const titles = [...titleCount.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map((x) => x[0])
     const subsSorted = [...subs].sort((a, b) => (subCount.get(b.id) ?? 0) - (subCount.get(a.id) ?? 0) || trCompare(a.name, b.name))
     return { titles, subs: subsSorted }
   }, [owner])
@@ -151,8 +175,7 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
       if (note !== (pin.note ?? '')) p.note = note
       if (Object.keys(p).length) await patch<Pin>('pins', pin.id, p)
       const cur = (await db.pins.get(pin.id)) ?? pin
-      const blank =
-        !title.trim() && !note.trim() && !cur.photo_ids?.length && !cur.close_photo_ids?.length && !cur.subcontractor_id && !cur.due_date && cur.status === 'kirmizi'
+      const blank = !title.trim() && !note.trim() && !cur.photo_ids?.length && !cur.close_photo_ids?.length && !cur.subcontractor_id && !cur.due_date && cur.status === 'kirmizi'
       if (blank && Date.now() - Date.parse(cur.created_at) < 15 * 60_000) await patch<Pin>('pins', pin.id, { deleted_at: PURGED_AT })
     }
     onClose()
@@ -250,21 +273,20 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
           </div>
         )}
         <fieldset className="plain-fieldset" disabled={readOnly}>
-        <div className="seg" role="radiogroup" aria-label="Durum">
-          {STATUS.map((s) => (
-            <button
-              key={s.v}
-              role="radio"
-              aria-checked={pin.status === s.v}
-              className={`seg-btn st-${s.v}${pin.status === s.v ? ' on' : ''}`}
-              onClick={() => (s.v === 'yesil' && pin.status !== 'yesil' ? setClosing(true) : void setPinStatus(pin, s.v))}
-              data-testid={`status-${s.v}`}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-
+          <div className="seg" role="radiogroup" aria-label="Durum">
+            {STATUS.map((s) => (
+              <button
+                key={s.v}
+                role="radio"
+                aria-checked={pin.status === s.v}
+                className={`seg-btn st-${s.v}${pin.status === s.v ? ' on' : ''}`}
+                onClick={() => (s.v === 'yesil' && pin.status !== 'yesil' ? setClosing(true) : void setPinStatus(pin, s.v))}
+                data-testid={`status-${s.v}`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
         </fieldset>
         <div className="field">
           <span>{closeIds.length || pin.status === 'yesil' ? 'Önce (açılış fotoğrafları)' : 'Fotoğraflar'}</span>
@@ -272,14 +294,18 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
             {pin.photo_ids.map((id) => (
               <Photo key={id} id={id} owner={pin.owner_id} readOnly={readOnly} onRemove={() => void removePinPhoto(pin, id)} onCopy={(b) => addPinPhoto(pin, b)} />
             ))}
-            {!readOnly && <button className="thumb add" disabled={busy} onClick={() => camRef.current?.click()} aria-label="Kamerayla çek">
-              {busy ? '…' : <CameraIcon />}
-              <small>Kamera</small>
-            </button>}
-            {!readOnly && <button className="thumb add" disabled={busy} onClick={() => galRef.current?.click()} aria-label="Galeriden seç">
-              <GalleryIcon />
-              <small>Galeri</small>
-            </button>}
+            {!readOnly && (
+              <button className="thumb add" disabled={busy} onClick={() => camRef.current?.click()} aria-label="Kamerayla çek">
+                {busy ? '…' : <CameraIcon />}
+                <small>Kamera</small>
+              </button>
+            )}
+            {!readOnly && (
+              <button className="thumb add" disabled={busy} onClick={() => galRef.current?.click()} aria-label="Galeriden seç">
+                <GalleryIcon />
+                <small>Galeri</small>
+              </button>
+            )}
             {readOnly && pin.photo_ids.length === 0 && <small className="muted">Fotoğraf yok</small>}
           </div>
           <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void addPhotos(e.target.files)} />
@@ -305,123 +331,121 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
           </div>
         )}
         <fieldset className="plain-fieldset" disabled={readOnly}>
-
-        <label className="field">
-          <span>Ne eksik?</span>
-          <input
-            value={title}
-            placeholder="Örn. Duvar çatlağı"
-            onChange={(e) => setTitle(e.target.value)}
-            onBlur={() => saveTitle(title)}
-            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-            data-testid="pin-title"
-          />
-        </label>
-        {!readOnly && title.trim() !== (pin.title ?? '').trim() && (
-          <Typeahead
-            kind="pin"
-            value={title}
-            onPick={(t) => {
-              setTitle(t)
-              saveTitle(t)
-            }}
-          />
-        )}
-
-        <div className="field">
-          <span>Taşeron</span>
-          <div className="chip-row">
-            {shownSubs.map((s) => (
-              <button
-                key={s.id}
-                className={`chip${pin.subcontractor_id === s.id ? ' on' : ''}`}
-                onClick={() => void patch<Pin>('pins', pin.id, { subcontractor_id: pin.subcontractor_id === s.id ? null : s.id })}
-              >
-                {s.name}
-              </button>
-            ))}
-            {subs.length > 6 && !allSubs && (
-              <button className="chip" onClick={() => setAllSubs(true)}>
-                +{subs.length - 6} daha
-              </button>
-            )}
-            <button
-              className="chip dashed"
-              onClick={async () => {
-                const n = (await askText({ title: 'Yeni taşeron', placeholder: 'ör. Yılmaz Alçı', ok: 'Ekle' }))?.trim()
-                if (!n) return
-                const s = await addSub(n)
-                await patch<Pin>('pins', pin.id, { subcontractor_id: s.id })
-              }}
-            >
-              + Yeni taşeron
-            </button>
-          </div>
-        </div>
-
-        <div className="field">
-          <span>
-            Termin {overdue && <b className="overdue-tag">Gecikmiş</b>}
-          </span>
-          <div className="chip-row">
+          <label className="field">
+            <span>Ne eksik?</span>
             <input
-              type="date"
-              className="date-input"
-              value={pin.due_date ?? ''}
-              onChange={(e) => void patch<Pin>('pins', pin.id, { due_date: e.target.value || null })}
-              aria-label="Termin tarihi"
-              data-testid="pin-due"
+              value={title}
+              placeholder="Örn. Duvar çatlağı"
+              onChange={(e) => setTitle(e.target.value)}
+              onBlur={() => saveTitle(title)}
+              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+              data-testid="pin-title"
             />
-            <button className="chip" onClick={() => void patch<Pin>('pins', pin.id, { due_date: plusDays(3) })}>
-              3 gün
-            </button>
-            <button className="chip" onClick={() => void patch<Pin>('pins', pin.id, { due_date: plusDays(7) })}>
-              1 hafta
-            </button>
-            {pin.due_date && (
-              <button className="chip" onClick={() => void patch<Pin>('pins', pin.id, { due_date: null })}>
-                Kaldır
+          </label>
+          {!readOnly && title.trim() !== (pin.title ?? '').trim() && (
+            <Typeahead
+              kind="pin"
+              value={title}
+              onPick={(t) => {
+                setTitle(t)
+                saveTitle(t)
+              }}
+            />
+          )}
+
+          <div className="field">
+            <span>Taşeron</span>
+            <div className="chip-row">
+              {shownSubs.map((s) => (
+                <button
+                  key={s.id}
+                  className={`chip${pin.subcontractor_id === s.id ? ' on' : ''}`}
+                  onClick={() => void patch<Pin>('pins', pin.id, { subcontractor_id: pin.subcontractor_id === s.id ? null : s.id })}
+                >
+                  {s.name}
+                </button>
+              ))}
+              {subs.length > 6 && !allSubs && (
+                <button className="chip" onClick={() => setAllSubs(true)}>
+                  +{subs.length - 6} daha
+                </button>
+              )}
+              <button
+                className="chip dashed"
+                onClick={async () => {
+                  const n = (await askText({ title: 'Yeni taşeron', placeholder: 'ör. Yılmaz Alçı', ok: 'Ekle' }))?.trim()
+                  if (!n) return
+                  const s = await addSub(n)
+                  await patch<Pin>('pins', pin.id, { subcontractor_id: s.id })
+                }}
+              >
+                + Yeni taşeron
+              </button>
+            </div>
+          </div>
+
+          <div className="field">
+            <span>Termin {overdue && <b className="overdue-tag">Gecikmiş</b>}</span>
+            <div className="chip-row">
+              <input
+                type="date"
+                className="date-input"
+                value={pin.due_date ?? ''}
+                onChange={(e) => void patch<Pin>('pins', pin.id, { due_date: e.target.value || null })}
+                aria-label="Termin tarihi"
+                data-testid="pin-due"
+              />
+              <button className="chip" onClick={() => void patch<Pin>('pins', pin.id, { due_date: plusDays(3) })}>
+                3 gün
+              </button>
+              <button className="chip" onClick={() => void patch<Pin>('pins', pin.id, { due_date: plusDays(7) })}>
+                1 hafta
+              </button>
+              {pin.due_date && (
+                <button className="chip" onClick={() => void patch<Pin>('pins', pin.id, { due_date: null })}>
+                  Kaldır
+                </button>
+              )}
+            </div>
+          </div>
+
+          <label className="field">
+            <span>Not</span>
+            <textarea
+              ref={noteRef}
+              rows={2}
+              defaultValue={pin.note ?? ''}
+              placeholder="Ayrıntı, ölçü, malzeme…"
+              onBlur={(e) => e.target.value !== (pin.note ?? '') && void patch<Pin>('pins', pin.id, { note: e.target.value })}
+            />
+          </label>
+
+          <p className="muted small-text">
+            Açıldı: {fmtDate(pin.created_at)}
+            {pin.closed_at ? ` · Kapandı: ${fmtDate(pin.closed_at)}` : ''}
+            {pin.due_date && !pin.closed_at ? ` · Termin: ${fmtDate(pin.due_date)}${pin.due_date < todayStr() ? ' (geçti)' : ''}` : ''}
+          </p>
+        </fieldset>
+        <div className="pin-foot-wrap">
+          <div className="pin-foot">
+            {!readOnly && (
+              <button
+                className="btn danger"
+                onClick={async () => {
+                  const at = await deletePin(pin.id)
+                  onClose()
+                  undoToast(`Eksik #${pin.pin_no} silindi`, at)
+                }}
+              >
+                Eksiği sil
               </button>
             )}
-          </div>
-        </div>
-
-        <label className="field">
-          <span>Not</span>
-          <textarea
-            ref={noteRef}
-            rows={2}
-            defaultValue={pin.note ?? ''}
-            placeholder="Ayrıntı, ölçü, malzeme…"
-            onBlur={(e) => e.target.value !== (pin.note ?? '') && void patch<Pin>('pins', pin.id, { note: e.target.value })}
-          />
-        </label>
-
-        <p className="muted small-text">
-          Açıldı: {fmtDate(pin.created_at)}
-          {pin.closed_at ? ` · Kapandı: ${fmtDate(pin.closed_at)}` : ''}
-          {pin.due_date && !pin.closed_at ? ` · Termin: ${fmtDate(pin.due_date)}${pin.due_date < todayStr() ? ' (geçti)' : ''}` : ''}
-        </p>
-
-        </fieldset>
-        <div className="pin-foot">
-          {!readOnly && (
-            <button
-              className="btn danger"
-              onClick={async () => {
-                const at = await deletePin(pin.id)
-                onClose()
-                undoToast(`Eksik #${pin.pin_no} silindi`, at)
-              }}
-            >
-              Eksiği sil
+            <button className="btn primary grow" onClick={() => void finish()} data-testid="pin-done">
+              {readOnly ? 'Kapat' : 'Tamam'}
             </button>
-          )}
-          <button className="btn primary grow" onClick={() => void finish()} data-testid="pin-done">
-            {readOnly ? 'Kapat' : 'Tamam'}
-          </button>
+          </div>
+          {!readOnly && <p className="muted small-text center-text">Yazdıkların kendiliğinden kaydedilir.</p>}
         </div>
-        {!readOnly && <p className="muted small-text center-text">Yazdıkların kendiliğinden kaydedilir.</p>}
       </div>
     </div>
   )

@@ -73,8 +73,7 @@ async function load(): Promise<Entry[]> {
   }
   for (const c of checks.filter(recent)) if (alive(U.get(c.unit_id))) add(c, 'Test maddesi', 'test', c.title, path(c.unit_id))
   for (const l of logs.filter(recent)) if (l.unit_id && alive(U.get(l.unit_id))) add(l, 'Kayıt', 'report', l.title, path(l.unit_id))
-  for (const f of dfolders.filter(recent))
-    if (alive(U.get(f.project_id)) && (!f.parent_id || alive(F.get(f.parent_id)))) add(f, 'Klasör', 'folder', f.name, path(f.project_id))
+  for (const f of dfolders.filter(recent)) if (alive(U.get(f.project_id)) && (!f.parent_id || alive(F.get(f.parent_id)))) add(f, 'Klasör', 'folder', f.name, path(f.project_id))
   for (const d of docs.filter(recent))
     if (alive(U.get(d.project_id)) && (!d.folder_id || alive(F.get(d.folder_id)))) add(d, d.kind === 'note' ? 'Not' : d.kind === 'link' ? 'Bağlantı' : 'Dosya', 'folder', d.name, path(d.project_id))
   for (const t of tasks.filter(recent)) if (alive(U.get(t.project_id))) add(t, 'Yapılacak', 'todo', t.title, path(t.project_id))
@@ -117,7 +116,15 @@ export function TrashScreen() {
               onClick={async () => {
                 const mine = list.filter((e) => canEditOwner(e.owner, sync, trashModule(e.kind)))
                 const n = mine.reduce((a, e) => a + e.count, 0)
-                if (!(await askConfirm({ title: 'Çöp kutusu boşaltılsın mı?', message: `${mine.length} silme işlemi (toplam ${n} öğe) kalıcı olarak silinir ve dosyaları buluttan kaldırılır. Bu işlem geri alınamaz.`, ok: 'Kalıcı olarak sil', danger: true }))) return
+                if (
+                  !(await askConfirm({
+                    title: 'Çöp kutusu boşaltılsın mı?',
+                    message: `${mine.length} silme işlemi (toplam ${n} öğe) kalıcı olarak silinir ve dosyaları buluttan kaldırılır. Bu işlem geri alınamaz.`,
+                    ok: 'Kalıcı olarak sil',
+                    danger: true,
+                  }))
+                )
+                  return
                 setBusy('*')
                 await purgeNow([...new Set(mine.map((e) => e.at))])
                 setBusy(null)
@@ -132,8 +139,8 @@ export function TrashScreen() {
         )}
         {done && <div className="ok-text">{done}</div>}
         {list === undefined ? null : list.length === 0 ? (
-          <div className="empty-state">
-            <Icon name="check" size={28} />
+          <div className="empty-box">
+            <Icon name="check" size={36} />
             <p>Çöp kutusu boş.</p>
           </div>
         ) : (
@@ -162,7 +169,15 @@ export function TrashScreen() {
                       title="Kalıcı olarak sil"
                       disabled={busy === e.at}
                       onClick={async () => {
-                        if (!(await askConfirm({ title: `“${e.name}” kalıcı olarak silinsin mi?`, message: `${e.count > 1 ? `İçindekilerle birlikte ${e.count} öğe` : 'Bu öğe'} kalıcı olarak silinir. Bu işlem geri alınamaz.`, ok: 'Kalıcı olarak sil', danger: true }))) return
+                        if (
+                          !(await askConfirm({
+                            title: `“${e.name}” kalıcı olarak silinsin mi?`,
+                            message: `${e.count > 1 ? `İçindekilerle birlikte ${e.count} öğe` : 'Bu öğe'} kalıcı olarak silinir. Bu işlem geri alınamaz.`,
+                            ok: 'Kalıcı olarak sil',
+                            danger: true,
+                          }))
+                        )
+                          return
                         setBusy(e.at)
                         await purgeNow([e.at])
                         setBusy(null)
