@@ -255,7 +255,7 @@ const tableOf = (n: Named): Table<any, string> => db[n] as Table<any, string>
  *  fields verilirse yalnızca o alanlar gönderilir: aynı kaydı başka biri (ya da taşeron linki) başka alanlarda
  *  değiştirdiyse onun değişikliği ezilmez. Kuyrukta "tamamı" bekleyen satır tamamı olarak kalır. */
 export async function mark(table: string, row_id: string, fields?: string[]) {
-  queueMicrotask(() => window.dispatchEvent(new Event('santiye:dirty')))
+  queueMicrotask(() => typeof window !== 'undefined' && window.dispatchEvent(new Event('santiye:dirty')))
   const cur = await db.outbox.get([table, row_id])
   const f = fields?.length && (!cur || cur.fields?.length) ? [...new Set([...(cur?.fields ?? []), ...fields])] : null
   return db.outbox.put({ table, row_id, at: nowIso(), fields: f })
@@ -521,7 +521,7 @@ export async function addClosePhoto(pin: Pin, blob: Blob) {
 /** Var olan fotoğrafın içeriğini değiştirir (üzerine çizim); buluta yeniden yüklenir */
 export async function replacePhoto(photoId: string, blob: Blob) {
   await db.files.put({ id: photoId, kind: 'photo', blob, created_at: nowIso(), uploaded: false })
-  queueMicrotask(() => window.dispatchEvent(new Event('santiye:dirty')))
+  queueMicrotask(() => typeof window !== 'undefined' && window.dispatchEvent(new Event('santiye:dirty')))
 }
 
 /** Taşeronun "Yaptım" bildirimini onayla (eksik kapanır) ya da reddet (açık kalır) */

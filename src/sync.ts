@@ -1,4 +1,5 @@
-import { createClient, type Session } from '@supabase/supabase-js'
+import { createClient, navigatorLock, type Session } from '@supabase/supabase-js'
+import { idbDel, idbGet, idbSet, newer } from './authStore'
 import { useEffect, useState } from 'react'
 import { SUPABASE_KEY, SUPABASE_URL } from './config'
 import { b2Download, b2Remove, b2Upload, b2Usage, type Kind } from './b2'
@@ -21,17 +22,20 @@ export function setRemember(v: boolean) {
     /* yok say */
   }
 }
+const inPage = typeof window !== 'undefined'
+const fromWebStorage = (k: string) => {
+  try {
+    return localStorage.getItem(k) ?? sessionStorage.getItem(k)
+  } catch {
+    return null // servis çalışanında localStorage yok
+  }
+}
 const authStorage = {
-  getItem: (k: string) => {
+  getItem: async (k: string) => newer(fromWebStorage(k), remember() ? await idbGet(k) : null),
+  setItem: async (k: string, v: string) => {
+    const keep = remember()
     try {
-      return localStorage.getItem(k) ?? sessionStorage.getItem(k)
-    } catch {
-      return null
-    }
-  },
-  setItem: (k: string, v: string) => {
-    try {
-      if (remember()) {
+      if (keep) {
         localStorage.setItem(k, v)
         sessionStorage.removeItem(k)
       } else {
@@ -41,19 +45,30 @@ const authStorage = {
     } catch {
       /* yok say */
     }
+    // "Beni hatırla" kapalıysa oturum cihazda kalıcı tutulmaz; arka plan eşitlemesi de olmaz
+    if (keep) await idbSet(k, v)
+    else await idbDel(k)
   },
-  removeItem: (k: string) => {
+  removeItem: async (k: string) => {
     try {
       localStorage.removeItem(k)
       sessionStorage.removeItem(k)
     } catch {
       /* yok say */
     }
+    await idbDel(k)
   },
 }
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: authStorage },
+  auth: {
+    persistSession: true,
+    autoRefreshToken: inPage,
+    detectSessionInUrl: inPage,
+    storage: authStorage,
+    // Sayfa ile servis çalışanı oturumu aynı anda yenilemesin (yenileme anahtarı tek kullanımlık)
+    ...(typeof navigator !== 'undefined' && navigator.locks ? { lock: navigatorLock } : {}),
+  },
 })
 
 /* ---------- Durum ---------- */
@@ -84,7 +99,7 @@ export interface SyncState {
   guest: boolean
 }
 
-const readLS = <T,>(k: string, f: T): T => {
+const readLS = <T>(k: string, f: T): T => {
   try {
     const v = localStorage.getItem(k)
     return v ? (JSON.parse(v) as T) : f
@@ -400,9 +415,11 @@ const SKIP_FIELDS = new Set(['id', 'owner_id', 'created_at', 'updated_at'])
 /** İşleri en fazla n tanesi aynı anda olacak şekilde çalıştırır */
 async function inPool(jobs: (() => Promise<void>)[], n: number) {
   let i = 0
-  await Promise.all(Array.from({ length: Math.min(n, jobs.length) }, async () => {
-    while (i < jobs.length) await jobs[i++]()
-  }))
+  await Promise.all(
+    Array.from({ length: Math.min(n, jobs.length) }, async () => {
+      while (i < jobs.length) await jobs[i++]()
+    }),
+  )
 }
 
 async function push(uid: string) {
@@ -459,7 +476,11 @@ async function push(uid: string) {
       const owners = new Map<string, string>()
       for (const r of rows) owners.set(r.id, await ownerOf(t, r, uid))
       // defaultToNull: false — satırlarda olmayan sütunlar NULL değil, tablodaki varsayılan değerle yazılır
-      const send = async (list: AnyRow[]) => supabase.from(REMOTE[t]).upsert(list.map((r) => toRemote(t, r, owners.get(r.id)!)), { defaultToNull: false })
+      const send = async (list: AnyRow[]) =>
+        supabase.from(REMOTE[t]).upsert(
+          list.map((r) => toRemote(t, r, owners.get(r.id)!)),
+          { defaultToNull: false },
+        )
       let skipTable = false
       if (rows.length) {
         for (let attempt = 0; attempt < 4; attempt++) {
@@ -690,6 +711,7 @@ export async function syncNow() {
   }
   if (!navigator.onLine) {
     set({ phase: 'cevrimdisi', pending: await db.outbox.count() })
+    requestBackgroundSync()
     return
   }
   if (running) {
@@ -700,12 +722,14 @@ export async function syncNow() {
   rejected = 0
   set({ phase: 'calisiyor', message: '' })
   try {
-    do {
-      again = false
-      await refreshAccess(uid)
-      await push(uid)
-      await pull(uid)
-    } while (again)
+    await withSyncLock(async () => {
+      do {
+        again = false
+        await refreshAccess(uid)
+        await push(uid)
+        await pull(uid)
+      } while (again)
+    })
     await purgeTrash(uid)
     set({
       phase: 'tamam',
@@ -716,10 +740,36 @@ export async function syncNow() {
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
     const offline = !navigator.onLine || /fetch|network|Failed/i.test(msg)
+    if (offline) requestBackgroundSync()
     set({ phase: offline ? 'cevrimdisi' : 'hata', message: offline ? '' : msg, pending: await db.outbox.count() })
   } finally {
     running = false
   }
+}
+
+/** Aynı anda tek gönderim: açık sekme(ler) ile arka plandaki servis çalışanı birbirini beklesin */
+function withSyncLock<T>(fn: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+  return locks ? (locks.request('santiyepin-sync', fn) as Promise<T>) : fn()
+}
+
+/** Servis çalışanından (uygulama kapalıyken, internet gelince) çağrılır: bekleyenleri buluta gönderir.
+ *  Ağ hatasında hata fırlatır; tarayıcı daha sonra yeniden dener. */
+export async function backgroundPush(): Promise<void> {
+  const waiting = (await db.outbox.count()) + (await db.files.filter((f) => !f.uploaded).count())
+  if (!waiting) return
+  const { data, error } = await supabase.auth.getSession()
+  if (error) throw error
+  const uid = data.session?.user.id
+  if (!uid) return
+  state = { ...state, session: data.session }
+  await withSyncLock(() => push(uid))
+}
+
+/** Android/Chrome: internet gelince (uygulama kapalı olsa bile) gönderimi tarayıcıya bırak */
+function requestBackgroundSync() {
+  if (!state.session || typeof navigator === 'undefined' || !navigator.serviceWorker) return
+  void navigator.serviceWorker.ready.then((r) => (r as ServiceWorkerRegistration & { sync?: { register: (t: string) => Promise<void> } }).sync?.register('sp-push')).catch(() => undefined)
 }
 
 let timer = 0
@@ -734,11 +784,16 @@ export function startSync() {
   started = true
   window.addEventListener('santiye:dirty', () => {
     void db.outbox.count().then((n) => set({ pending: n, phase: state.session ? (navigator.onLine ? 'bekliyor' : 'cevrimdisi') : 'kapali' }))
+    requestBackgroundSync()
     syncSoon()
   })
   window.addEventListener('online', () => syncSoon(300))
   window.addEventListener('offline', () => set({ phase: 'cevrimdisi' }))
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && syncSoon(300))
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') syncSoon(300)
+    // Uygulamadan çıkılırken bekleyen varsa hemen gönder (iPhone arka planda eşitlemeye izin vermez; bu son fırsat)
+    else if (state.pending > 0 && navigator.onLine) void syncNow()
+  })
   window.setInterval(() => void syncNow(), 60_000)
 
   supabase.auth.onAuthStateChange((ev, session) => {
@@ -760,6 +815,14 @@ export function startSync() {
     .then(({ data }) => {
       set({ session: data.session, ready: true })
       void syncNow()
+      // Eski sürümden gelen oturumun arka plan kopyası yoksa oluştur (bir saat beklemeden)
+      const key = (supabase.auth as unknown as { storageKey?: string }).storageKey
+      if (data.session && key && remember()) {
+        const cur = fromWebStorage(key)
+        void idbGet(key).then((v) => {
+          if (!v && cur) void idbSet(key, cur)
+        })
+      }
     })
     .catch(() => set({ ready: true }))
 }
