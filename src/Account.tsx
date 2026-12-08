@@ -1,3 +1,5 @@
+import { askConfirm } from './Ask'
+import { createPortal } from 'react-dom'
 import { useEffect, useState } from 'react'
 import { changeUsername, signOut, supabase, syncNow, useSync } from './sync'
 import { CloudButton, toSignup } from './Shell'
@@ -34,7 +36,7 @@ export function OldSyncBadge() {
 export function AccountSheet({ onClose }: { onClose: () => void }) {
   const s = useSync()
   if (!s.session)
-    return (
+    return createPortal(
       <div className="sheet-back" onClick={onClose}>
         <div className="bottom-sheet" onClick={(e) => e.stopPropagation()} data-testid="account-sheet">
           <div className="sheet-head">
@@ -48,9 +50,10 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
             Hesap aç ya da giriş yap
           </button>
         </div>
-      </div>
+      </div>,
+      document.body,
     )
-  return (
+  return createPortal(
     <div className="sheet-back" onClick={onClose}>
       <div className="bottom-sheet" onClick={(e) => e.stopPropagation()} data-testid="account-sheet">
         <div className="sheet-head">
@@ -97,10 +100,10 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
         <button
           className="btn danger"
           onClick={async () => {
-            if (!confirm('Çıkış yapılsın mı? Bu cihazdaki kopyalar silinir; bulutta kalır.')) return
+            if (!(await askConfirm({ title: 'Çıkış yapılsın mı?', message: 'Bu cihazdaki kopyalar silinir; hepsi bulutta kalır. Tekrar giriş yapınca geri gelir.', ok: 'Çıkış yap' }))) return
             const err = await signOut()
             if (err) {
-              if (confirm(`${err}\n\nYine de çıkılsın mı? Gönderilmemiş değişiklikler KAYBOLUR.`)) await signOut(true)
+              if (await askConfirm({ title: 'Yine de çıkılsın mı?', message: `${err} Gönderilmemiş değişiklikler kaybolur.`, ok: 'Yine de çık', danger: true })) await signOut(true)
               else return
             }
             onClose()
@@ -110,7 +113,8 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
           Çıkış yap
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

@@ -71,34 +71,34 @@ export function SubsScreen() {
             ＋ Yeni taşeron
           </button>
         ) : (
-        <section className="card">
-          <div className="card-head">
-            <h3>Yeni taşeron</h3>
-            {subs.length > 0 && (
-              <button className="icon-btn" onClick={() => setAdding(false)} aria-label="Kapat">
-                ✕
-              </button>
-            )}
-          </div>
-          <form
-            className="add-form"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void add()
-            }}
-          >
-            <input autoFocus={adding} value={name} onChange={(e) => setName(e.target.value)} placeholder="Firma / ekip adı" aria-label="Taşeron adı" data-testid="sub-name" />
-            {subs.some((x) => x.name.toLocaleLowerCase('tr') === name.trim().toLocaleLowerCase('tr')) && <p className="warn-text small-text">“{name.trim()}” zaten listede.</p>}
-            <div className="inline-add no-margin">
-              <input value={trade} onChange={(e) => setTrade(e.target.value)} placeholder="Branş (alçı, elektrik…)" aria-label="Branş" />
-              <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Telefon" inputMode="tel" aria-label="Telefon" />
+          <section className="card">
+            <div className="card-head">
+              <h3>Yeni taşeron</h3>
+              {subs.length > 0 && (
+                <button className="icon-btn" onClick={() => setAdding(false)} aria-label="Kapat">
+                  ✕
+                </button>
+              )}
             </div>
-            <Typeahead kind="trade" value={trade} onPick={setTrade} min={1} />
-            <button className="btn primary" disabled={!name.trim()} data-testid="sub-add">
-              Ekle
-            </button>
-          </form>
-        </section>
+            <form
+              className="add-form"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void add()
+              }}
+            >
+              <input autoFocus={adding} value={name} onChange={(e) => setName(e.target.value)} placeholder="Firma / ekip adı" aria-label="Taşeron adı" data-testid="sub-name" />
+              {subs.some((x) => x.name.toLocaleLowerCase('tr') === name.trim().toLocaleLowerCase('tr')) && <p className="warn-text small-text">“{name.trim()}” zaten listede.</p>}
+              <div className="inline-add no-margin">
+                <input value={trade} onChange={(e) => setTrade(e.target.value)} placeholder="Branş (ör. elektrik)" aria-label="Branş" />
+                <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Telefon" inputMode="tel" aria-label="Telefon" />
+              </div>
+              <Typeahead kind="trade" value={trade} onPick={setTrade} min={1} />
+              <button className="btn primary" disabled={!name.trim()} data-testid="sub-add">
+                Ekle
+              </button>
+            </form>
+          </section>
         )}
         {linkMsg && <p className={linkMsg.ok ? 'ok-text' : 'err-text'}>{linkMsg.text}</p>}
         {subs.length === 0 && <p className="muted">Henüz taşeron yok. Eksik kaydederken de ekleyebilirsin.</p>}
@@ -128,9 +128,7 @@ export function SubsScreen() {
                         Eksiklerini gör
                       </a>
                     )}
-                    {projectId && st.open + st.prog > 0 && (
-                      <ReportButton data={data} rootId={projectId} filter={{ status: 'acik', sub: s.id }} title={project?.name ?? ''} quiet />
-                    )}
+                    {projectId && st.open + st.prog > 0 && <ReportButton data={data} rootId={projectId} filter={{ status: 'acik', sub: s.id }} title={project?.name ?? ''} quiet />}
                     {s.phone && (
                       <a className="btn small" href={`tel:${s.phone.replace(/\s/g, '')}`}>
                         Ara
@@ -157,7 +155,15 @@ export function SubsScreen() {
                         if (r === 'copied') setLinkMsg({ ok: true, text: 'Link kopyalandı.' })
                       }}
                       onRevoke={async (l) => {
-                        if (!confirm(`${s.name} linki iptal edilsin mi? Taşeron artık listeyi göremez.`)) return
+                        if (
+                          !(await askConfirm({
+                            title: 'Link iptal edilsin mi?',
+                            message: `${s.name} artık eksik listesini göremez. İstersen sonra yeni link gönderebilirsin.`,
+                            ok: 'İptal et',
+                            danger: true,
+                          }))
+                        )
+                          return
                         try {
                           await revokeLink(l.id)
                           await loadLinks()

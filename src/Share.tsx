@@ -1,3 +1,4 @@
+import { askConfirm } from './Ask'
 import { toSignup } from './Shell'
 import { useCallback, useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -240,7 +241,10 @@ export function ShareScreen() {
                   </button>
                   <button
                     className="btn small danger"
-                    onClick={() => confirm(`${name(g.requester_id)} artık hesabına erişemesin mi?`) && void act(() => supabase.from('access_grants').delete().eq('id', g.id), 'Erişim kaldırıldı.')}
+                    onClick={async () =>
+                      (await askConfirm({ title: 'Erişim kaldırılsın mı?', message: `${name(g.requester_id)} artık hesabındaki projelere erişemez.`, ok: 'Erişimi kaldır', danger: true })) &&
+                      void act(() => supabase.from('access_grants').delete().eq('id', g.id), 'Erişim kaldırıldı.')
+                    }
                   >
                     Erişimi kaldır
                   </button>
@@ -277,8 +281,12 @@ export function ShareScreen() {
               </div>
               <button
                 className="btn small"
-                onClick={() =>
-                  confirm(g.status === 'onaylandi' ? 'Bu hesaba erişimden çıkılsın mı?' : 'İstek geri çekilsin mi?') && void act(() => supabase.from('access_grants').delete().eq('id', g.id))
+                onClick={async () =>
+                  (await askConfirm(
+                    g.status === 'onaylandi'
+                      ? { title: 'Erişimden çıkılsın mı?', message: 'Bu hesabın projeleri artık sende görünmez.', ok: 'Erişimden çık', danger: true }
+                      : { title: 'İstek geri çekilsin mi?', message: 'Karşı tarafa giden istek silinir.', ok: 'Geri çek' },
+                  )) && void act(() => supabase.from('access_grants').delete().eq('id', g.id))
                 }
               >
                 {g.status === 'onaylandi' ? 'Erişimden çık' : g.status === 'bekliyor' ? 'İsteği geri çek' : 'Sil'}

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { fetchPhoto, getSyncState } from './sync'
@@ -23,7 +24,7 @@ import {
 import { PhotoEditor } from './PhotoEditor'
 import { Typeahead } from './Suggest'
 import { shrinkImage, todayStr, trCompare, useObjectUrl } from './util'
-import { askText, undoToast } from './Ask'
+import { askConfirm, askText, undoToast } from './Ask'
 
 const STATUS: { v: PinStatus; label: string }[] = [
   { v: 'kirmizi', label: 'Açık' },
@@ -87,9 +88,9 @@ function Photo({ id, owner, onRemove, readOnly, onCopy }: { id: string; owner: s
           {!readOnly && (
             <button
               className="btn danger"
-              onClick={(e) => {
+              onClick={async (e) => {
                 e.stopPropagation()
-                if (confirm('Fotoğraf silinsin mi?')) {
+                if (await askConfirm({ title: 'Fotoğraf silinsin mi?', message: 'Bu fotoğraf eksikten kaldırılır.', ok: 'Sil', danger: true })) {
                   setBig(false)
                   onRemove()
                 }
@@ -165,6 +166,8 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
   }
   const closeIds = pin.close_photo_ids ?? []
   const noteRef = useRef<HTMLTextAreaElement>(null)
+  // Kart kapanırken textarea artık yoktur; son yazılan burada tutulur
+  const noteVal = useRef<string | null>(null)
 
   /** Kartı kapat: yazılanları kaydet. Yeni açılmış ve hiçbir şey girilmemiş eksik (yanlışlıkla dokunma) iz bırakmadan silinir. */
   const finish = async () => {
@@ -180,6 +183,30 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
     }
     onClose()
   }
+
+  // Geri tuşuyla başka ekrana geçilir ya da uygulama arka plana atılırsa da yazılanlar kaybolmasın
+  const latest = useRef({ title, pin, readOnly })
+  latest.current = { title, pin, readOnly }
+  useEffect(() => {
+    const flush = () => {
+      const { title: t, pin: pn, readOnly: ro } = latest.current
+      if (ro) return
+      void db.pins.get(pn.id).then((cur) => {
+        if (!cur || cur.deleted_at) return
+        const p: Partial<Pin> = {}
+        if (t.trim() !== (cur.title ?? '') && (t.trim() || cur.title)) p.title = t.trim() || null
+        const n = noteRef.current?.value ?? noteVal.current
+        if (n != null && n !== (cur.note ?? '')) p.note = n
+        if (Object.keys(p).length) void patch<Pin>('pins', pn.id, p)
+      })
+    }
+    const onHide = () => document.visibilityState === 'hidden' && flush()
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      flush()
+    }
+  }, [])
 
   const saveTitle = (t: string) => {
     if (t.trim() !== (pin.title ?? '')) void patch<Pin>('pins', pin.id, { title: t.trim() || null })
@@ -208,7 +235,7 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
   const shownSubs = allSubs ? subs : subs.slice(0, 6)
   const overdue = isOverdue(pin)
 
-  return (
+  return createPortal(
     <div className="sheet-back" onClick={() => void finish()}>
       <div className="bottom-sheet pin-sheet" onClick={(e) => e.stopPropagation()} data-testid="pin-sheet">
         <div className="sheet-head">
@@ -416,6 +443,7 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
               rows={2}
               defaultValue={pin.note ?? ''}
               placeholder="Ayrıntı, ölçü, malzeme…"
+              onInput={(e) => (noteVal.current = e.currentTarget.value)}
               onBlur={(e) => e.target.value !== (pin.note ?? '') && void patch<Pin>('pins', pin.id, { note: e.target.value })}
             />
           </label>
@@ -447,7 +475,8 @@ export function PinSheet({ pin, place, onClose, readOnly = false }: { pin: Pin; 
           {!readOnly && <p className="muted small-text center-text">Yazdıkların kendiliğinden kaydedilir.</p>}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

@@ -183,7 +183,10 @@ export async function buildPlanPdf(sheet: Sheet, title: string, pins: Pin[]): Pr
   const h = cv.height * 0.5
   const pdf = new jsPDF({ unit: 'pt', format: [w, h], orientation: w > h ? 'landscape' : 'portrait', compress: true })
   pdf.addImage(cv.toDataURL('image/jpeg', 0.88), 'JPEG', 0, 0, w, h)
-  const safe = title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60)
+  const safe = title
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 60)
   return new File([pdf.output('blob')], `pafta-${safe}-${now.toISOString().slice(0, 10)}.pdf`, { type: 'application/pdf' })
 }
 
@@ -205,7 +208,14 @@ export async function buildReport(data: AllData, rootId: string, filter: PinFilt
     r.y += 40
   }
   const now = new Date()
-  text(r, `Tarih: ${now.toLocaleDateString('tr')} ${now.toLocaleTimeString('tr', { hour: '2-digit', minute: '2-digit' })} · Süzgeç: ${filterLabel(filter, subName)}`, M, r.y + 4, `400 24px ${FONT}`, '#4b5563')
+  text(
+    r,
+    `Tarih: ${now.toLocaleDateString('tr')} ${now.toLocaleTimeString('tr', { hour: '2-digit', minute: '2-digit' })} · Süzgeç: ${filterLabel(filter, subName)}`,
+    M,
+    r.y + 4,
+    `400 24px ${FONT}`,
+    '#4b5563',
+  )
   r.y += 56
 
   /* Özet kutuları */
@@ -320,7 +330,12 @@ export async function buildReport(data: AllData, rootId: string, filter: PinFilt
       }
       if (photos.length || after.length) {
         // Önce / sonra yan yana
-        const groups: [string, string[]][] = after.length ? [['ÖNCE', photos], ['SONRA', after]] : [['', photos]]
+        const groups: [string, string[]][] = after.length
+          ? [
+              ['ÖNCE', photos],
+              ['SONRA', after],
+            ]
+          : [['', photos]]
         let x = M + 80
         const box = after.length ? 200 : 230
         if (after.length) y += 30
@@ -398,14 +413,16 @@ function newPageIfLow(r: Ctx, need: number) {
   if (r.y + need > H - M - 30) newPage(r)
 }
 
-export async function shareOrDownload(file: File): Promise<'shared' | 'downloaded' | 'cancelled'> {
+export async function shareOrDownload(file: File, opts: { text?: string; askAgain?: boolean } = {}): Promise<'shared' | 'downloaded' | 'cancelled'> {
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean }
   if (nav.canShare?.({ files: [file] })) {
     try {
-      await nav.share({ files: [file], title: file.name, text: 'Eksik raporu' })
+      await nav.share({ files: [file], title: file.name, ...(opts.text ? { text: opts.text } : {}) })
       return 'shared'
     } catch (e) {
       if ((e as Error)?.name === 'AbortError') return 'cancelled'
+      // iPhone: dosya hazırlanırken birkaç saniye geçtiyse paylaşım için yeni bir dokunuş ister
+      if ((e as Error)?.name === 'NotAllowedError' && opts.askAgain) return 'cancelled'
     }
   }
   const a = document.createElement('a')
@@ -429,9 +446,12 @@ export function ReportButton({ data, rootId, filter, title, disabled, quiet }: {
     try {
       const f = await buildReport(data, rootId, filter, title, setStep)
       setStep(null)
-      const res = await shareOrDownload(f)
+      const res = await shareOrDownload(f, { text: 'Eksik raporu', askAgain: true })
       if (res === 'downloaded') setMsg('Rapor indirildi.')
-      if (res === 'cancelled') setFile(f)
+      if (res === 'cancelled') {
+        setFile(f)
+        setMsg('Rapor hazır.')
+      }
     } catch (e) {
       setStep(null)
       setMsg('Rapor oluşturulamadı: ' + ((e as Error)?.message ?? 'bilinmeyen hata'))
@@ -444,8 +464,8 @@ export function ReportButton({ data, rootId, filter, title, disabled, quiet }: {
       </button>
       {step && <small className="muted">{step}</small>}
       {file && (
-        <button className="btn small" onClick={() => void shareOrDownload(file)}>
-          Tekrar paylaş
+        <button className="btn small primary" onClick={() => void shareOrDownload(file, { text: 'Eksik raporu' })}>
+          Paylaş
         </button>
       )}
       {msg && <small className={msg.startsWith('Rapor oluş') ? 'err-text' : 'ok-text'}>{msg}</small>}

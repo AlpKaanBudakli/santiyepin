@@ -32,6 +32,7 @@ export function PhotoEditor({ blob, onCancel, onSave }: { blob: Blob; onCancel: 
   const cv = useRef<HTMLCanvasElement>(null)
   const [img, setImg] = useState<ImageBitmap | null>(null)
   const [shapes, setShapes] = useState<ShapeData[]>([])
+  const [err, setErr] = useState('')
   const [draft, setDraft] = useState<ShapeData | null>(null)
   const [st, setSt] = useState<PStyle>(() => ({ tool: 'arrow', color: MARK_COLORS[0], width: 5, dash: 'solid', text: 0.05, ...loadPref<Partial<PStyle>>('photoStyle', {}) }))
   const [panel, setPanel] = useState<'tools' | 'style' | null>(() => (loadPref('photoBarMin', false) ? null : 'tools'))
@@ -82,7 +83,14 @@ export function PhotoEditor({ blob, onCancel, onSave }: { blob: Blob; onCancel: 
     const r = cv.current!.getBoundingClientRect()
     return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]
   }
-  const base = (pts: number[]): ShapeData => ({ kind: st.tool, pts, color: st.color, width: st.width, dash: st.tool === 'text' || st.dash === 'solid' ? null : st.dash, size: st.tool === 'text' ? st.text : 0.035 })
+  const base = (pts: number[]): ShapeData => ({
+    kind: st.tool,
+    pts,
+    color: st.color,
+    width: st.width,
+    dash: st.tool === 'text' || st.dash === 'solid' ? null : st.dash,
+    size: st.tool === 'text' ? st.text : 0.035,
+  })
 
   const down = (e: React.PointerEvent) => {
     if (st.tool === 'text') return
@@ -124,7 +132,7 @@ export function PhotoEditor({ blob, onCancel, onSave }: { blob: Blob; onCancel: 
       if (!b) throw new Error('Kaydedilemedi')
       await onSave(b, mode)
     } catch (e) {
-      alert((e as Error).message)
+      setErr(`Fotoğraf kaydedilemedi: ${(e as Error).message}. Cihazda yer kalmamış olabilir.`)
       setBusy(false)
     }
   }
@@ -152,6 +160,7 @@ export function PhotoEditor({ blob, onCancel, onSave }: { blob: Blob; onCancel: 
           {busy ? '…' : 'Kaydet'}
         </button>
       </div>
+      {err && <p className="err-text pe-err">{err}</p>}
       <div className="pe-stage">
         <canvas ref={cv} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDraft(null)} data-testid="pe-canvas" />
         {!img && <p className="muted">Yükleniyor…</p>}

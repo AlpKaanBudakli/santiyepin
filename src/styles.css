@@ -350,7 +350,7 @@ button.stat { font: inherit; color: inherit; cursor: pointer; }
 .prefix-input { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 0 0 0 10px; }
 .prefix-input span { color: var(--muted); }
 .prefix-input input { border: 0; outline: none; background: transparent; padding-left: 4px; }
-.prefix-input .link-btn { padding: 0 12px; white-space: nowrap; }
+.prefix-input .link-btn { padding: 0 14px; white-space: nowrap; align-self: stretch; min-height: 44px; }
 .check-line { display: flex; align-items: center; gap: 8px; font-size: .9rem; color: var(--ink); }
 .check-line input { width: 20px; height: 20px; }
 .menu-link { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); margin: 8px 0; }
@@ -1364,3 +1364,10 @@ body { -webkit-font-smoothing: antialiased; }
 }
 .pin-foot-wrap .pin-foot { margin-top: 8px; }
 .pin-foot-wrap p { margin: 6px 0 0; }
+
+/* Parmakla rahat basılsın: görünüm aynı, dokunma alanı büyük */
+.task-check, .qa-star { position: relative; }
+.task-check::after, .qa-star::after { content: ''; position: absolute; inset: -9px; }
+.qa-star { min-width: 36px; min-height: 36px; }
+.pe-err { margin: 0; padding: 8px 12px; background: var(--surface); }
+.calc-copy { min-height: 34px; padding-left: 12px; padding-right: 12px; }

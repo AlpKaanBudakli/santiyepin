@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useRef, useState } from 'react'
 import { loadPref, savePref } from './data'
 import { MARK_COLORS } from './db'
@@ -24,7 +25,10 @@ export function parseColor(c: string): RGBA {
   return { r: isNaN(r) ? 0 : r, g: isNaN(g) ? 0 : g, b: isNaN(b) ? 0 : b, a: isNaN(a) ? 1 : a }
 }
 
-const hx = (v: number) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')
+const hx = (v: number) =>
+  Math.round(Math.max(0, Math.min(255, v)))
+    .toString(16)
+    .padStart(2, '0')
 export function toHex({ r, g, b, a }: RGBA): string {
   return `#${hx(r)}${hx(g)}${hx(b)}${a < 0.995 ? hx(a * 255) : ''}`
 }
@@ -250,9 +254,18 @@ export function PaletteRow({ value, onPick, testid }: { value: string; onPick: (
           </span>
         ))}
         {!edit &&
-          recent.slice(0, 4).map((c) => (
-            <button key={'r' + c} className={`swatch recent${value.toLowerCase() === c ? ' on' : ''}`} style={{ ['--c' as string]: c }} onClick={() => pick(c)} aria-label={`Son kullanılan renk ${c}`} title="Son kullanılan" />
-          ))}
+          recent
+            .slice(0, 4)
+            .map((c) => (
+              <button
+                key={'r' + c}
+                className={`swatch recent${value.toLowerCase() === c ? ' on' : ''}`}
+                style={{ ['--c' as string]: c }}
+                onClick={() => pick(c)}
+                aria-label={`Son kullanılan renk ${c}`}
+                title="Son kullanılan"
+              />
+            ))}
         <button className="swatch rainbow" onClick={() => setFull(true)} aria-label="Tüm renkler" title="Tüm renkler" data-testid="color-more" />
         <button className="chip" onClick={() => setEdit((v) => !v)} data-testid="palette-edit">
           {edit ? 'Tamam' : 'Paleti düzenle'}
@@ -279,7 +292,7 @@ export function ColorSheet({ value, onPick, onClose }: { value: string; onPick: 
   const colors = useColors()
   const [c, setC] = useState(value)
   const inPalette = colors.some((x) => x.toLowerCase() === c.toLowerCase())
-  return (
+  return createPortal(
     <div className="sheet-back" onClick={onClose}>
       <div className="bottom-sheet" onClick={(e) => e.stopPropagation()} data-testid="color-sheet">
         <div className="sheet-head">
@@ -312,7 +325,8 @@ export function ColorSheet({ value, onPick, onClose }: { value: string; onPick: 
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -325,7 +339,21 @@ export const DASHES: { k: Dash; label: string }[] = [
   { k: 'dot', label: 'Noktalı' },
 ]
 
-export function WidthPicker({ width, color, dash, max = 30, onWidth, onDash }: { width: number; color: string; dash?: Dash | null; max?: number; onWidth: (w: number) => void; onDash?: (d: Dash) => void }) {
+export function WidthPicker({
+  width,
+  color,
+  dash,
+  max = 30,
+  onWidth,
+  onDash,
+}: {
+  width: number
+  color: string
+  dash?: Dash | null
+  max?: number
+  onWidth: (w: number) => void
+  onDash?: (d: Dash) => void
+}) {
   const presets = [1, 2, 4, 7, 12, 20].filter((x) => x <= max)
   return (
     <div className="width-picker">
@@ -345,7 +373,14 @@ export function WidthPicker({ width, color, dash, max = 30, onWidth, onDash }: {
         {onDash && <span className="chip-sep" />}
         {onDash &&
           DASHES.map((d) => (
-            <button key={d.k} className={`width-chip dash${(dash ?? 'solid') === d.k ? ' on' : ''}`} onClick={() => onDash(d.k)} aria-label={`${d.label} çizgi`} title={d.label} data-testid={`dash-${d.k}`}>
+            <button
+              key={d.k}
+              className={`width-chip dash${(dash ?? 'solid') === d.k ? ' on' : ''}`}
+              onClick={() => onDash(d.k)}
+              aria-label={`${d.label} çizgi`}
+              title={d.label}
+              data-testid={`dash-${d.k}`}
+            >
               <svg width="40" height="22" aria-hidden="true">
                 <line x1="5" y1="11" x2="35" y2="11" stroke={solid(color)} strokeWidth={3} strokeLinecap="round" strokeDasharray={dashArray(d.k, 3)?.join(' ')} />
               </svg>

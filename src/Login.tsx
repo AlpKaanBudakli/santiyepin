@@ -301,7 +301,7 @@ export function Login() {
           </form>
         )}
         {!navigator.onLine && <p className="muted small-text">Şu an çevrimdışısın. İlk giriş için internet gerekir; sonra uygulama internetsiz de açılır.</p>}
-        {mode === 'kod' ? null : wasGuest ? (
+        {mode === 'kod' || mode === 'unuttum' ? null : wasGuest ? (
           <div className="login-guest">
             <p className="small-text muted">Denerken girdiğin kayıtlar bu cihazda duruyor. Hesap açtığında ya da giriş yaptığında hepsi hesabına aktarılır.</p>
             <button className="link-btn" onClick={() => setGuest(true)} data-testid="guest-back">

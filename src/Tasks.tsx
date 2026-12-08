@@ -1,3 +1,4 @@
+import { askConfirm } from './Ask'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { addTask, alive, db, patch, softDelete, toggleTask, type Task } from './db'
@@ -98,13 +99,23 @@ function QuickAdd({ projectId, compact, autoFocus }: { projectId: string; compac
         <span className="qa-plus">
           <Icon name="plus" size={18} />
         </span>
-        <input ref={ref} autoFocus={autoFocus} value={text} onChange={(e) => setText(e.target.value)} onPaste={(e) => {
-          const t = e.clipboardData.getData('text')
-          if (t.includes('\n')) {
-            e.preventDefault()
-            setText(t)
-          }
-        }} placeholder={compact ? 'Yapılacak ekle, Enter’a bas' : 'Ne yapılacak? (ör. Betoncuyu ara)'} aria-label="Yapılacak iş" enterKeyHint="done" data-testid="task-input" />
+        <input
+          ref={ref}
+          autoFocus={autoFocus}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => {
+            const t = e.clipboardData.getData('text')
+            if (t.includes('\n')) {
+              e.preventDefault()
+              setText(t)
+            }
+          }}
+          placeholder={compact ? 'Yapılacak ekle, Enter’a bas' : 'Ne yapılacak? (ör. Betoncuyu ara)'}
+          aria-label="Yapılacak iş"
+          enterKeyHint="done"
+          data-testid="task-input"
+        />
         {!compact && (
           <button type="button" className={`qa-star${star ? ' on' : ''}`} onClick={() => setStar((v) => !v)} aria-pressed={star} aria-label="Önemli" title="Önemli">
             ★
@@ -227,11 +238,13 @@ export function TasksScreen() {
         ) : (
           <>
             {canEdit && <QuickAdd projectId={pid} />}
-            {(openCount > 0 || done.length > 0) && <p className="muted small-text task-summary">
-              {openCount ? `${openCount} açık iş` : 'Açık iş yok'}
-              {late.length ? ` · ${late.length} tanesi önceki günlerden kalan` : ''}
-              {done.length ? ` · ${done.length} tamamlandı` : ''}
-            </p>}
+            {(openCount > 0 || done.length > 0) && (
+              <p className="muted small-text task-summary">
+                {openCount ? `${openCount} açık iş` : 'Açık iş yok'}
+                {late.length ? ` · ${late.length} tanesi önceki günlerden kalan` : ''}
+                {done.length ? ` · ${done.length} tamamlandı` : ''}
+              </p>
+            )}
             {BUCKETS.map(({ k, label }) => {
               const list = groups.get(k)
               if (!list?.length) return null
@@ -284,7 +297,14 @@ export function TasksScreen() {
                       <button
                         className="link-btn small"
                         onClick={async () => {
-                          if (!confirm(`${done.length} tamamlanmış iş listeden kaldırılsın mı?`)) return
+                          if (
+                            !(await askConfirm({
+                              title: 'Tamamlananlar temizlensin mi?',
+                              message: `${done.length} tamamlanmış iş listeden kaldırılır; çöp kutusundan geri alınabilir.`,
+                              ok: 'Temizle',
+                            }))
+                          )
+                            return
                           for (const t of done) await softDelete('tasks', t.id)
                         }}
                       >
@@ -482,7 +502,12 @@ export function TasksCard({ data, projectId, ro }: { data: AllData; projectId: s
           <Icon name="clock" size={16} />
           <span className="grow">Önceki günlerden {late.length} iş kaldı</span>
           {!ro && (
-            <button className="link-btn small" onClick={async () => { for (const t of late) await patch<Task>('tasks', t.id, { due_date: today }) }}>
+            <button
+              className="link-btn small"
+              onClick={async () => {
+                for (const t of late) await patch<Task>('tasks', t.id, { due_date: today })
+              }}
+            >
               Bugüne taşı
             </button>
           )}

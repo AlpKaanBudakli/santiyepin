@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useState } from 'react'
 import { ColorSheet } from './ColorPicker'
 import { Icon } from './Icon'
@@ -15,7 +16,7 @@ export function ThemeSheet({ onClose }: { onClose: () => void }) {
   const [t, set] = useTheme()
   const [picker, setPicker] = useState(false)
   const custom = !ACCENTS.includes(t.accent.toLowerCase())
-  return (
+  return createPortal(
     <div className="sheet-back" onClick={onClose}>
       <div className="bottom-sheet tall" onClick={(e) => e.stopPropagation()} data-testid="theme-sheet">
         <div className="sheet-head">
@@ -53,7 +54,14 @@ export function ThemeSheet({ onClose }: { onClose: () => void }) {
         <h4 className="section-label">VURGU RENGİ</h4>
         <div className="accent-row">
           {ACCENTS.map((c) => (
-            <button key={c} className={`accent-dot${t.accent.toLowerCase() === c ? ' on' : ''}`} style={{ background: c }} onClick={() => set({ accent: c })} aria-label={`Vurgu rengi ${c}`} data-testid="accent">
+            <button
+              key={c}
+              className={`accent-dot${t.accent.toLowerCase() === c ? ' on' : ''}`}
+              style={{ background: c }}
+              onClick={() => set({ accent: c })}
+              aria-label={`Vurgu rengi ${c}`}
+              data-testid="accent"
+            >
               {t.accent.toLowerCase() === c && <Icon name="check" size={16} />}
             </button>
           ))}
@@ -91,6 +99,7 @@ export function ThemeSheet({ onClose }: { onClose: () => void }) {
         <p className="muted small-text">Görünüm ayarları bu cihaza kaydedilir; telefonda ve bilgisayarda farklı seçebilirsin.</p>
       </div>
       {picker && <ColorSheet value={t.accent} onPick={(c) => set({ accent: c.slice(0, 7) })} onClose={() => setPicker(false)} />}
-    </div>
+    </div>,
+    document.body,
   )
 }

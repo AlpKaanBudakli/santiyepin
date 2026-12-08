@@ -146,7 +146,7 @@ function Sheets({ unit }: { unit: Unit }) {
     setMsg(null)
     let added = 0
     let revs = 0
-    let elsewhere = 0
+    const elsewhere: string[] = []
     const failed: number[] = []
     try {
       const files = await splitPdf(
@@ -162,7 +162,10 @@ function Sheets({ unit }: { unit: Unit }) {
           continue
         }
         const s = await addSheet(list[i].unit, list[i].name, files[i], r)
-        if (list[i].unit !== unit.id) elsewhere++
+        if (list[i].unit !== unit.id) {
+          const nm = (await db.units.get(list[i].unit))?.name
+          if (nm && !elsewhere.includes(nm)) elsewhere.push(nm)
+        }
         added++
         if (s.revision > 1) revs++
       }
@@ -172,7 +175,7 @@ function Sheets({ unit }: { unit: Unit }) {
           `${added} pafta eklendi` +
           (revs ? ` (${revs} tanesi var olan paftanın yeni revizyonu)` : '') +
           '.' +
-          (elsewhere ? ` ${elsewhere} tanesi alt bölümlere eklendi; oradan açabilirsin.` : '') +
+          (elsewhere.length ? ` Eklendiği yer: ${elsewhere.join(', ')}. Yukarıdaki bölüm düğmelerinden açabilirsin.` : '') +
           (failed.length ? ` ${failed.join(', ')}. sayfa açılamadı.` : ''),
       })
     } catch {
@@ -542,7 +545,7 @@ function Checks({ unit }: { unit: Unit }) {
         <button
           className="link-btn edit-only"
           onClick={async () => {
-            if (!confirm('Bu listedeki madde adları, bundan sonra “Şablon uygula” dediğinde gelecek şablon olsun mu?')) return
+            if (!(await askConfirm({ title: 'Şablon olarak kaydedilsin mi?', message: 'Bu listedeki madde adları, bundan sonra “Şablon uygula” dediğinde gelir.', ok: 'Kaydet' }))) return
             await saveCheckTemplate(list.map((c) => c.title))
             setSaved(true)
           }}
@@ -793,7 +796,7 @@ export function UnitScreen({ unitId, initialTab }: { unitId: string; initialTab?
                 <b>{pr == null ? '—' : `%${pr}`}</b> <small>ilerleme</small>
               </button>
               <button onClick={() => toTable('test')} aria-label="Test tablosunu aç">
-                <small>test</small> <b>{A.tTotal ? `${A.tDone}/${A.tTotal}` : '—'}</b>
+                <b>{A.tTotal ? `${A.tDone}/${A.tTotal}` : '—'}</b> <small>test</small>
               </button>
               <button onClick={() => setTab('eksik')} aria-label="Eksikleri aç" className="sl-pins">
                 <span className="gc sm st-kirmizi">{t.red}</span>

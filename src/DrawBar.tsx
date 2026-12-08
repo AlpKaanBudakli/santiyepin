@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import type React from 'react'
 import { useRef, useState } from 'react'
 import { type MarkLayer, type Markup } from './db'
@@ -6,7 +7,7 @@ import { saveStamps, useColors, useStamps, type Stamp } from './settings'
 import { PaletteRow, WidthPicker, solid } from './ColorPicker'
 import { STAMPS } from './shapes'
 import { loadPref, savePref } from './data'
-import { askText } from './Ask'
+import { askConfirm, askText } from './Ask'
 
 type ToolKind = DrawTool['kind']
 
@@ -133,12 +134,14 @@ export function DrawBar(p: Props) {
           const isCur = g.k === 'style' ? open === 'style' : curGroup === g.k
           const shown: ToolKind | null = g.k === 'style' ? null : isCur ? p.tool.kind : (lastInGroup.current[g.k] ?? g.tools[0])
           return (
-            <button key={g.k} className={`tool${isCur ? ' on' : ''}${g.k === 'style' ? ' style-tool' : ''}`} onClick={() => tapGroup(g)} aria-expanded={g.tools.length > 1 || g.k === 'style' ? open === g.k : undefined} data-testid={`grp-tool-${g.k}`}>
-              {g.k === 'style' ? (
-                <span className="style-dot" style={{ ['--c' as string]: p.tool.color, height: Math.max(4, Math.min(16, p.tool.width * 1.2)) }} />
-              ) : (
-                <Svg>{ICON[shown!]}</Svg>
-              )}
+            <button
+              key={g.k}
+              className={`tool${isCur ? ' on' : ''}${g.k === 'style' ? ' style-tool' : ''}`}
+              onClick={() => tapGroup(g)}
+              aria-expanded={g.tools.length > 1 || g.k === 'style' ? open === g.k : undefined}
+              data-testid={`grp-tool-${g.k}`}
+            >
+              {g.k === 'style' ? <span className="style-dot" style={{ ['--c' as string]: p.tool.color, height: Math.max(4, Math.min(16, p.tool.width * 1.2)) }} /> : <Svg>{ICON[shown!]}</Svg>}
               <small>
                 {g.k === 'style' ? 'Stil' : g.tools.length > 1 && isCur ? LABEL[p.tool.kind] : g.label}
                 {(g.tools.length > 1 || g.k === 'style') && ' ▾'}
@@ -165,7 +168,12 @@ export function DrawBar(p: Props) {
           {p.tool.kind === 'stamp' && open === 'write' && (
             <div className="draw-opts">
               {stamps.map((st) => (
-                <button key={st.text} className={`stamp-chip${p.tool.stamp === st.text ? ' on' : ''}`} style={{ color: st.color, borderColor: st.color }} onClick={() => p.pickTool({ ...p.tool, stamp: st.text })}>
+                <button
+                  key={st.text}
+                  className={`stamp-chip${p.tool.stamp === st.text ? ' on' : ''}`}
+                  style={{ color: st.color, borderColor: st.color }}
+                  onClick={() => p.pickTool({ ...p.tool, stamp: st.text })}
+                >
                   {st.text}
                 </button>
               ))}
@@ -271,7 +279,7 @@ function StampManager({ stamps, colors, onClose }: { stamps: Stamp[]; colors: st
     ;[l[i], l[j]] = [l[j], l[i]]
     save(l)
   }
-  return (
+  return createPortal(
     <div className="sheet-back" onClick={onClose}>
       <div className="bottom-sheet" onClick={(e) => e.stopPropagation()} data-testid="stamp-manager">
         <div className="sheet-head">
@@ -304,7 +312,15 @@ function StampManager({ stamps, colors, onClose }: { stamps: Stamp[]; colors: st
           </div>
         ))}
         <div className="stamp-row new">
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Yeni damga (örn. ⚡ ELEKTRİK)" aria-label="Yeni damga yazısı" className="stamp-input" style={{ color, borderColor: color }} data-testid="stamp-new" />
+          <input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Yeni damga (örn. ⚡ ELEKTRİK)"
+            aria-label="Yeni damga yazısı"
+            className="stamp-input"
+            style={{ color, borderColor: color }}
+            data-testid="stamp-new"
+          />
           <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Yeni damga rengi" className="color-input" />
           <button
             className="btn primary small"
@@ -324,10 +340,16 @@ function StampManager({ stamps, colors, onClose }: { stamps: Stamp[]; colors: st
             <button key={c} className={`swatch small${color === c ? ' on' : ''}`} style={{ ['--c' as string]: c }} onClick={() => setColor(solid(c))} aria-label={`Yeni damga rengi ${c}`} />
           ))}
         </div>
-        <button className="link-btn" onClick={() => confirm('Damgalar varsayılan dörtlüye dönsün mü?') && save(STAMPS)}>
+        <button
+          className="link-btn"
+          onClick={async () =>
+            (await askConfirm({ title: 'Varsayılan damgalara dönülsün mü?', message: 'Kendi eklediğin damgalar kaldırılır, varsayılan dördü geri gelir.', ok: 'Varsayılanlara dön' })) && save(STAMPS)
+          }
+        >
           Varsayılanlara dön
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

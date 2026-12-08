@@ -15,7 +15,7 @@ interface Req {
   kind?: VocabKind
   ok?: string
   /** Onay modu: yazı alanı yok (ya da confirmText yazılınca açılır) */
-  confirm?: { message: string; danger?: boolean; confirmText?: string }
+  confirm?: { message: string; danger?: boolean; confirmText?: string; info?: boolean }
   resolve: (v: string | null) => void
 }
 
@@ -39,6 +39,12 @@ export function askText(o: Omit<Req, 'resolve'>): Promise<string | null> {
     if (!show) return resolve(window.prompt(o.title, o.initial ?? '')) // yedek: kutu henüz yoksa
     show({ ...o, resolve })
   })
+}
+
+/** Bilgi/hata bildirimi: tek "Tamam" düğmesi (tarayıcının alert kutusu yerine) */
+export async function tellUser(title: string, message: string): Promise<void> {
+  if (!show) return window.alert(`${title}\n\n${message}`)
+  await new Promise<string | null>((resolve) => show!({ title, ok: 'Tamam', confirm: { message, info: true }, resolve }))
 }
 
 /** Evet/hayır onayı. confirmText verilirse kullanıcı o metni yazmadan onay düğmesi açılmaz. */
@@ -123,9 +129,11 @@ function AskSheet({ req, done }: { req: Req; done: () => void }) {
             </>
           )}
           <div className="row-btns">
-            <button type="button" className="btn" onClick={() => finish(null)}>
-              Vazgeç
-            </button>
+            {!c.info && (
+              <button type="button" className="btn" onClick={() => finish(null)}>
+                Vazgeç
+              </button>
+            )}
             <button className={`btn ${c.danger ? 'danger-solid' : 'primary'}`} disabled={!okNow} data-testid="confirm-ok">
               {req.ok ?? 'Tamam'}
             </button>

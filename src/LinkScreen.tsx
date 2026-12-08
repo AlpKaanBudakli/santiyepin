@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './sync'
 import { openPdfBlob } from './pdf'
@@ -171,7 +172,12 @@ export function LinkScreen({ token }: { token: string }) {
           </div>
         </div>
         {p.note && <p className="small-text">{p.note}</p>}
-        {p.due_date && p.status !== 'yesil' && <span className={`due${late ? ' late' : ''}`}>{late ? 'Termin geçti · ' : 'Termin '}{fmtDate(p.due_date)}</span>}
+        {p.due_date && p.status !== 'yesil' && (
+          <span className={`due${late ? ' late' : ''}`}>
+            {late ? 'Termin geçti · ' : 'Termin '}
+            {fmtDate(p.due_date)}
+          </span>
+        )}
         {p.photo_ids.length > 0 && (
           <div className="thumbs">
             {p.photo_ids.map((id) => (
@@ -305,7 +311,7 @@ function DoneSheet({ token, owner, pin, onClose, onSent }: { token: string; owne
       setBusy(false)
     }
   }
-  return (
+  return createPortal(
     <div className="sheet-back" onClick={onClose}>
       <div className="bottom-sheet" onClick={(e) => e.stopPropagation()} data-testid="done-sheet">
         <div className="sheet-head">
@@ -335,7 +341,8 @@ function DoneSheet({ token, owner, pin, onClose, onSent }: { token: string; owne
           {busy ? 'Gönderiliyor…' : files.length ? `Fotoğrafla gönder (${files.length})` : 'Fotoğrafsız gönder'}
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

@@ -83,9 +83,10 @@ function Node({ u, depth, data, open, toggle, adding, setAdding, expand }: NodeP
               onClick={async () => {
                 setMenu(false)
                 const i = await unitDeleteImpact(u.id)
-                const extra =
-                  i.units + i.sheets + i.pins > 0 ? `\n\nİçindeki ${i.units} alt bölüm, ${i.sheets} pafta ve ${i.pins} eksik de silinir.` : ''
-                if (await askConfirm({ title: `“${u.name}” silinsin mi?`, message: (extra.trim() || 'Bölüm boş.') + ' Çöp kutusundan geri alınabilir.', ok: 'Sil', danger: true }))
+                const parts = [i.units && `${i.units} alt bölüm`, i.sheets && `${i.sheets} pafta`, i.pins && `${i.pins} eksik`].filter(Boolean) as string[]
+                const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ve ${parts[parts.length - 1]}` : parts[0]
+                const extra = list ? `İçindeki ${list} de silinir.` : 'Bölüm boş.'
+                if (await askConfirm({ title: `“${u.name}” silinsin mi?`, message: extra + ' Çöp kutusundan geri alınabilir.', ok: 'Sil', danger: true }))
                   undoToast(`“${u.name}” silindi`, await deleteUnit(u.id))
               }}
             >
@@ -151,7 +152,21 @@ function AddRow({
         aria-label="Bölüm adı"
         data-testid="layer-name"
       />
-      <Typeahead kind="unit" value={text} onPick={setText} siblings={[...siblings, ...text.split(',').map((x) => x.trim()).filter(Boolean)]} exclude={siblings} multi min={1} />
+      <Typeahead
+        kind="unit"
+        value={text}
+        onPick={setText}
+        siblings={[
+          ...siblings,
+          ...text
+            .split(',')
+            .map((x) => x.trim())
+            .filter(Boolean),
+        ]}
+        exclude={siblings}
+        multi
+        min={1}
+      />
       <small className="muted">Birden fazla eklemek için virgülle ayır.</small>
       <div className="inline-add no-margin">
         <button className="btn primary grow" onClick={() => void save()} data-testid="layer-save">

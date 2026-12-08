@@ -5,6 +5,7 @@ import { db, patch, type Doc } from './db'
 import { loadPref, savePref } from './data'
 import { BottomSheet, getDocBlob, lastPage, touchRecent } from './Files'
 import { openPdfBlob, type PdfDoc } from './pdf'
+import { Icon } from './Icon'
 import { shareOrDownload } from './Report'
 import { useCanEdit } from './sync'
 
@@ -168,21 +169,18 @@ export function ReaderScreen({ docId, page: startPage }: { docId: string; page: 
   }, [cur, pdf, docId])
 
   /* Yakınlaştırma: ekrandaki yeri koruyarak */
-  const setZoomKeep = useCallback(
-    (z: number) => {
-      const el = scroller.current
-      const nz = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(z * 100) / 100))
-      if (!el) return setZoom(nz)
-      const ry = (el.scrollTop + el.clientHeight / 2) / Math.max(1, el.scrollHeight)
-      const rx = (el.scrollLeft + el.clientWidth / 2) / Math.max(1, el.scrollWidth)
-      setZoom(nz)
-      requestAnimationFrame(() => {
-        el.scrollTop = ry * el.scrollHeight - el.clientHeight / 2
-        el.scrollLeft = rx * el.scrollWidth - el.clientWidth / 2
-      })
-    },
-    [],
-  )
+  const setZoomKeep = useCallback((z: number) => {
+    const el = scroller.current
+    const nz = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(z * 100) / 100))
+    if (!el) return setZoom(nz)
+    const ry = (el.scrollTop + el.clientHeight / 2) / Math.max(1, el.scrollHeight)
+    const rx = (el.scrollLeft + el.clientWidth / 2) / Math.max(1, el.scrollWidth)
+    setZoom(nz)
+    requestAnimationFrame(() => {
+      el.scrollTop = ry * el.scrollHeight - el.clientHeight / 2
+      el.scrollLeft = rx * el.scrollWidth - el.clientWidth / 2
+    })
+  }, [])
 
   /* İki parmakla yakınlaştırma */
   const pinch = useRef<{ d0: number; z0: number; pts: Map<number, { x: number; y: number }> }>({ d0: 0, z0: 1, pts: new Map() })
@@ -305,7 +303,7 @@ export function ReaderScreen({ docId, page: startPage }: { docId: string; page: 
 
   /* Yer imleri: düzenleyebiliyorsan bulutta (herkes görür), değilsen bu cihazda */
   const localMarks = loadPref<number[]>(`marks:${docId}`, [])
-  const marks = (canEdit ? doc?.bookmarks ?? [] : localMarks).slice().sort((a, b) => a - b)
+  const marks = (canEdit ? (doc?.bookmarks ?? []) : localMarks).slice().sort((a, b) => a - b)
   const marked = marks.includes(cur)
   const toggleMark = async () => {
     const next = marked ? marks.filter((m) => m !== cur) : [...marks, cur]
@@ -317,7 +315,12 @@ export function ReaderScreen({ docId, page: startPage }: { docId: string; page: 
   }
 
   if (doc === undefined) return <div className="center-msg">Yükleniyor…</div>
-  if (!doc || doc.deleted_at) return <div className="center-msg">Belge bulunamadı. <a href="#/">Ana ekran</a></div>
+  if (!doc || doc.deleted_at)
+    return (
+      <div className="center-msg">
+        Belge bulunamadı. <a href="#/">Ana ekran</a>
+      </div>
+    )
   const back = `#/d/${doc.project_id}${doc.folder_id ? `/${doc.folder_id}` : ''}`
   const n = sizes.length
   const range = [cur - 2, cur + 3]
@@ -333,9 +336,15 @@ export function ReaderScreen({ docId, page: startPage }: { docId: string; page: 
           <strong>{doc.name.replace(/\.pdf$/i, '')}</strong>
         </div>
         <button className="icon-btn" onClick={() => setSearchOpen((v) => !v)} aria-label="PDF içinde ara" data-testid="reader-search-toggle">
-          ⌕
+          <Icon name="search" size={20} />
         </button>
-        <button className={`icon-btn mark-btn${marked ? ' on' : ''}`} onClick={() => void toggleMark()} aria-label={marked ? 'Yer imini kaldır' : 'Bu sayfaya yer imi koy'} aria-pressed={marked} data-testid="reader-mark">
+        <button
+          className={`icon-btn mark-btn${marked ? ' on' : ''}`}
+          onClick={() => void toggleMark()}
+          aria-label={marked ? 'Yer imini kaldır' : 'Bu sayfaya yer imi koy'}
+          aria-pressed={marked}
+          data-testid="reader-mark"
+        >
           <svg width="20" height="20" viewBox="0 0 24 24" fill={marked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path d="M6 3h12v18l-6-4-6 4z" />
           </svg>
@@ -350,7 +359,15 @@ export function ReaderScreen({ docId, page: startPage }: { docId: string; page: 
             void runSearch(query)
           }}
         >
-          <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Bu belgede ara (ör. yangın kapısı)" aria-label="PDF içinde ara" enterKeyHint="search" data-testid="reader-search" />
+          <input
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Bu belgede ara (ör. yangın kapısı)"
+            aria-label="PDF içinde ara"
+            enterKeyHint="search"
+            data-testid="reader-search"
+          />
           <span className="hit-label" data-testid="hit-label">
             {searching ?? (hits.length ? `${hitIdx + 1} / ${hits.length}` : '')}
           </span>
@@ -386,7 +403,13 @@ export function ReaderScreen({ docId, page: startPage }: { docId: string; page: 
                   <div className="hit-layer">
                     {hits.map((h, hi) =>
                       h.page === i + 1
-                        ? h.rects.map((r, ri) => <span key={`${hi}-${ri}`} className={`hit${hi === hitIdx ? ' cur' : ''}`} style={{ left: `${r.l * 100}%`, top: `${r.t * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%` }} />)
+                        ? h.rects.map((r, ri) => (
+                            <span
+                              key={`${hi}-${ri}`}
+                              className={`hit${hi === hitIdx ? ' cur' : ''}`}
+                              style={{ left: `${r.l * 100}%`, top: `${r.t * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%` }}
+                            />
+                          ))
                         : null,
                     )}
                   </div>

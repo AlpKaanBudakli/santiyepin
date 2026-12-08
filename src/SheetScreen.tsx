@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDismiss } from './useDismiss'
@@ -14,7 +15,7 @@ import { loadPref, savePref } from './data'
 import { SyncBadge } from './Account'
 import { canEditOwner, useSync } from './sync'
 import { ShareBanner, ownerLabel } from './Home'
-import { askConfirm, askText } from './Ask'
+import { askConfirm, askText, tellUser } from './Ask'
 
 interface Vis {
   pins: boolean
@@ -141,13 +142,15 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
               const f = await buildPlanPdf(sheet, `${unit?.name ?? ''} · ${sheet.code}`, applyFilter(pins, filter))
               await shareOrDownload(f)
             } catch (e) {
-              alert((e as Error).message)
+              void tellUser('Pafta paylaşılamadı', (e as Error).message)
             } finally {
               setSharing(false)
             }
           }}
         >
-          {sharing ? '…' : (
+          {sharing ? (
+            '…'
+          ) : (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6" />
             </svg>
@@ -192,7 +195,17 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
           onMarkDone={async (m) => {
             if (!active) return
             const stamp = m.kind === 'stamp' ? stamps.find((x) => x.text === m.text) : null
-            const row = await addMarkup({ sheet_id: sheet.id, layer_id: active.id, kind: m.kind as MarkKind, pts: m.pts, color: stamp?.color ?? tool.color, width: tool.width, dash: m.kind === 'text' || m.kind === 'stamp' || !tool.dash || tool.dash === 'solid' ? null : tool.dash, text: m.text ?? null, size: m.size ?? null })
+            const row = await addMarkup({
+              sheet_id: sheet.id,
+              layer_id: active.id,
+              kind: m.kind as MarkKind,
+              pts: m.pts,
+              color: stamp?.color ?? tool.color,
+              width: tool.width,
+              dash: m.kind === 'text' || m.kind === 'stamp' || !tool.dash || tool.dash === 'solid' ? null : tool.dash,
+              text: m.text ?? null,
+              size: m.size ?? null,
+            })
             pushUndo({ t: 'create', id: row.id })
           }}
           onErase={(id) => {
@@ -254,7 +267,7 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
           </button>
         </footer>
       )}
-      {!ro && !addMode && !drawing && pins.length === 0 && <div className="first-hint">İpucu: plana parmağını basılı tutarak da eksik ekleyebilirsin.</div>}
+      {!ro && !addMode && !drawing && pins.length === 0 && <div className="first-hint">İpucu: plana uzun basarak da eksik ekleyebilirsin.</div>}
 
       {sel && <PinSheet key={sel.id} pin={sel} readOnly={ro} place={`${unit?.name ?? ''} · ${sheet.code}`} onClose={() => setSelId(null)} />}
 
@@ -351,8 +364,8 @@ function LayersPanel({
   const palette = useColors()
   const pdfOn = (l: PdfLayer) => vis.pdf[l.id] ?? l.visible
   const allPdf = (v: boolean) => setVis({ ...vis, pdf: Object.fromEntries(pdfLayers.map((l) => [l.id, v])) })
-  return (
-    <div className="sheet-back" onClick={onClose}>
+  return createPortal(
+    <div className={`sheet-back${readOnly ? ' ro' : ''}`} onClick={onClose}>
       <div className="bottom-sheet layers-panel" onClick={(e) => e.stopPropagation()} data-testid="layers-panel">
         <div className="sheet-head">
           <strong>Katmanlar</strong>
@@ -377,7 +390,12 @@ function LayersPanel({
           const n = markups.filter((m) => m.layer_id === l.id).length
           return (
             <div key={l.id} className="lrow">
-              <button className={`eye${on ? ' on' : ''}`} onClick={() => setVis({ ...vis, layers: { ...vis.layers, [l.id]: !on } })} aria-label={on ? 'Katmanı gizle' : 'Katmanı göster'} data-testid={`eye-${l.name}`}>
+              <button
+                className={`eye${on ? ' on' : ''}`}
+                onClick={() => setVis({ ...vis, layers: { ...vis.layers, [l.id]: !on } })}
+                aria-label={on ? 'Katmanı gizle' : 'Katmanı göster'}
+                data-testid={`eye-${l.name}`}
+              >
                 <Eye on={on} />
               </button>
               <span className="dot" style={{ background: l.color }} />
@@ -401,7 +419,13 @@ function LayersPanel({
                   </button>
                   <div className="menu-colors">
                     {palette.map((c) => (
-                      <button key={c} className="swatch small" style={{ background: c }} aria-label={`Katman rengi ${c}`} onClick={() => (setMenu(null), void patch<MarkLayer>('mlayers', l.id, { color: c }))} />
+                      <button
+                        key={c}
+                        className="swatch small"
+                        style={{ background: c }}
+                        aria-label={`Katman rengi ${c}`}
+                        onClick={() => (setMenu(null), void patch<MarkLayer>('mlayers', l.id, { color: c }))}
+                      />
                     ))}
                   </div>
                   <button
@@ -453,7 +477,12 @@ function LayersPanel({
                 const on = pdfOn(l)
                 return (
                   <div key={l.id} className="lrow">
-                    <button className={`eye${on ? ' on' : ''}`} onClick={() => setVis({ ...vis, pdf: { ...vis.pdf, [l.id]: !on } })} aria-label={on ? 'Gizle' : 'Göster'} data-testid={`pdf-eye-${l.name}`}>
+                    <button
+                      className={`eye${on ? ' on' : ''}`}
+                      onClick={() => setVis({ ...vis, pdf: { ...vis.pdf, [l.id]: !on } })}
+                      aria-label={on ? 'Gizle' : 'Göster'}
+                      data-testid={`pdf-eye-${l.name}`}
+                    >
                       <Eye on={on} />
                     </button>
                     <span className="grow">{l.name}</span>
@@ -464,6 +493,7 @@ function LayersPanel({
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

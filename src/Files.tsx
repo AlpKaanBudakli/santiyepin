@@ -1,23 +1,7 @@
 import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  addDocFile,
-  addDocLink,
-  addDocNote,
-  addFolder,
-  alive,
-  db,
-  deleteDoc,
-  deleteFolder,
-  folderImpact,
-  FOLDER_COLORS,
-  MAX_DOC_BYTES,
-  patch,
-  SUGGESTED_FOLDERS,
-  type Doc,
-  type DocFolder,
-} from './db'
+import { addDocFile, addDocLink, addDocNote, addFolder, alive, db, deleteDoc, deleteFolder, folderImpact, FOLDER_COLORS, MAX_DOC_BYTES, patch, SUGGESTED_FOLDERS, type Doc, type DocFolder } from './db'
 import { loadPref, savePref } from './data'
 import { Icon } from './Icon'
 import { openPdfBlob } from './pdf'
@@ -147,12 +131,17 @@ export function FilesScreen({ projectId, folderId }: { projectId: string; folder
 
   const byId = useMemo(() => new Map((folders ?? []).map((f) => [f.id, f])), [folders])
   if (project === undefined || !folders || !docs || !local) return <div className="center-msg">Yükleniyor…</div>
-  if (!project) return <div className="center-msg">Proje bulunamadı. <a href="#/">Ana ekran</a></div>
+  if (!project)
+    return (
+      <div className="center-msg">
+        Proje bulunamadı. <a href="#/">Ana ekran</a>
+      </div>
+    )
 
   if (!canSeeOwner(project.owner_id, sync, 'dosya', projectId)) return <NotShared title="Dosyalar" what="Bu projenin dosyaları" />
-  const folder = folderId ? byId.get(folderId) ?? null : null
+  const folder = folderId ? (byId.get(folderId) ?? null) : null
   const chain: DocFolder[] = []
-  for (let f = folder; f && chain.length < 30; f = f.parent_id ? byId.get(f.parent_id) ?? null : null) chain.unshift(f)
+  for (let f = folder; f && chain.length < 30; f = f.parent_id ? (byId.get(f.parent_id) ?? null) : null) chain.unshift(f)
   const subFolders = folders.filter((f) => f.parent_id === (folder?.id ?? null)).sort((a, b) => a.sort_order - b.sort_order || trCompare(a.name, b.name))
   const here = docs.filter((d) => (d.folder_id && byId.has(d.folder_id) ? d.folder_id : null) === (folder?.id ?? null)).sort((a, b) => trCompare(a.name, b.name))
   const countIn = (fid: string) => {
@@ -177,12 +166,13 @@ export function FilesScreen({ projectId, folderId }: { projectId: string; folder
   const hits = ql ? docs.filter((d) => d.name.toLocaleLowerCase('tr').includes(ql) || (d.body ?? '').toLocaleLowerCase('tr').includes(ql)) : []
   const folderHits = ql ? folders.filter((f) => f.name.toLocaleLowerCase('tr').includes(ql)) : []
 
-  const recents = !folder && !ql
-    ? loadPref<Recent[]>('docrecent', [])
-        .map((r) => ({ r, d: docs.find((x) => x.id === r.id) }))
-        .filter((x): x is { r: Recent; d: Doc } => !!x.d)
-        .slice(0, 8)
-    : []
+  const recents =
+    !folder && !ql
+      ? loadPref<Recent[]>('docrecent', [])
+          .map((r) => ({ r, d: docs.find((x) => x.id === r.id) }))
+          .filter((x): x is { r: Recent; d: Doc } => !!x.d)
+          .slice(0, 8)
+      : []
 
   const pathOf = (d: Doc) => {
     const names: string[] = []
@@ -364,7 +354,11 @@ export function FilesScreen({ projectId, folderId }: { projectId: string; folder
             )}
             {canEdit && !folder && suggestions.length > 0 && subFolders.length < 6 && (
               <div className={subFolders.length ? 'suggest-row' : 'card empty-folders'}>
-                {!subFolders.length && <p className="small-text">Sözleşme, şartname, yönetmelik… Hepsini projenin altında topla. Klasörleri sen belirlersin; dokununca eklenir, sonra adını değiştirebilir ya da silebilirsin.</p>}
+                {!subFolders.length && (
+                  <p className="small-text">
+                    Sözleşme, şartname, yönetmelik… Hepsini projenin altında topla. Klasörleri sen belirlersin; dokununca eklenir, sonra adını değiştirebilir ya da silebilirsin.
+                  </p>
+                )}
                 <div className="chip-row">
                   {subFolders.length > 0 && <small className="muted">Hızlı ekle:</small>}
                   {suggestions.map((n) => (
@@ -532,9 +526,16 @@ function DocList({ docs, local, sub, onOpen, onMenu }: { docs: Doc[]; local: Set
             <DocBadge d={d} />
             <span className="grow">
               <b className="doc-name">{d.name}</b>
-              <small className="muted">{sub ? `${sub(d)} · ` : ''}{docMeta(d)}</small>
+              <small className="muted">
+                {sub ? `${sub(d)} · ` : ''}
+                {docMeta(d)}
+              </small>
             </span>
-            {d.kind === 'file' && local.has(d.id) && <span className="tag offline" title="Cihazda, internetsiz açılır">çevrimdışı</span>}
+            {d.kind === 'file' && local.has(d.id) && (
+              <span className="tag offline" title="Cihazda, internetsiz açılır">
+                internetsiz açılır
+              </span>
+            )}
           </button>
           <button className="icon-btn" onClick={() => onMenu(d)} aria-label={`${d.name} seçenekleri`} data-testid="doc-menu">
             ⋯
@@ -794,7 +795,11 @@ function DocMenu({
               </button>
             ))}
           {canEdit && <button onClick={onRename}>{doc.kind === 'link' ? 'Adını / adresini değiştir' : 'Yeniden adlandır'}</button>}
-          {canEdit && <button onClick={onMove} data-testid="doc-move">Başka klasöre taşı</button>}
+          {canEdit && (
+            <button onClick={onMove} data-testid="doc-move">
+              Başka klasöre taşı
+            </button>
+          )}
           {canEdit && (
             <button className="danger-text" onClick={() => setAsk(true)} data-testid="doc-delete">
               Sil
@@ -889,10 +894,18 @@ function StorageCard({ onOpen, signedIn }: { docs: Doc[]; onOpen: () => void; si
       <span className="storage-top">
         <b>Depolama</b>
         <span className="muted">
-          <b className="ink">{fmtSize(total)}</b> / {fmtSize(cap)} ücretsiz alan{exact || !signedIn ? '' : ' (tahmini)'}
+          {signedIn ? (
+            <>
+              <b className="ink">{fmtSize(total)}</b> / {fmtSize(cap)} ücretsiz alan{exact ? '' : ' (tahmini)'}
+            </>
+          ) : (
+            <>
+              <b className="ink">{fmtSize(total)}</b> bu cihazda
+            </>
+          )}
         </span>
       </span>
-      <StorageBar usage={usage} cap={cap} />
+      {signedIn && <StorageBar usage={usage} cap={cap} />}
       <span className="storage-legend">
         {BUCKETS.map((b) =>
           usage[b.key] !== undefined ? (
@@ -927,7 +940,10 @@ function StorageSheet({ docs, local, canEdit, onClose }: { docs: Doc[]; local: S
       .catch(() => undefined)
   }, [])
   const total = Object.values(usage).reduce((a, b) => a + b, 0)
-  const big = docs.filter((d) => d.kind === 'file').sort((a, b) => b.size_bytes - a.size_bytes).slice(0, 5)
+  const big = docs
+    .filter((d) => d.kind === 'file')
+    .sort((a, b) => b.size_bytes - a.size_bytes)
+    .slice(0, 5)
   const pct = Math.round((total / cap) * 100)
   return (
     <BottomSheet title="Depolama" onClose={onClose} testid="storage-sheet">

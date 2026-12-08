@@ -1,3 +1,5 @@
+import { askConfirm } from './Ask'
+import { createPortal } from 'react-dom'
 import { isStandalone } from './install'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { openTour } from './Tour'
@@ -140,7 +142,7 @@ export function GuestNudge({ data }: { data: AllData }) {
   const close = () => (savePref('guestWarned', true), setShown(false))
   // Ana ekrana eklenmemiş iPhone Safari'si, uzun süre girilmeyen sitenin verisini siler
   const iosSafari = /iP(hone|ad|od)/.test(navigator.userAgent) && !isStandalone()
-  return (
+  return createPortal(
     <div className="sheet-back" onClick={close}>
       <div className="bottom-sheet" onClick={(e) => e.stopPropagation()} data-testid="guest-nudge">
         <div className="nudge-icon">
@@ -158,7 +160,8 @@ export function GuestNudge({ data }: { data: AllData }) {
           Şimdilik denemeye devam et
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -302,7 +305,7 @@ export function PlanPicker({
   const ql = q.trim().toLocaleLowerCase('tr')
   const shown = ql ? sheets.filter((s) => `${s.code} ${data.path(s.unit_id)} ${data.byId.get(s.unit_id)?.name}`.toLocaleLowerCase('tr').includes(ql)) : sheets
   const recent = new Set(loadPref<string[]>('recentSheets', []))
-  return (
+  return createPortal(
     <div className="sheet-back" onClick={onClose}>
       <div className="bottom-sheet tall" onClick={(e) => e.stopPropagation()} data-testid="plan-picker">
         <div className="sheet-head">
@@ -351,7 +354,8 @@ export function PlanPicker({
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -516,9 +520,9 @@ export function MoreScreen() {
           <button
             className="btn danger wide"
             onClick={async () => {
-              if (!confirm('Çıkış yapılsın mı? Bu cihazdaki kopyalar silinir; bulutta kalır.')) return
+              if (!(await askConfirm({ title: 'Çıkış yapılsın mı?', message: 'Bu cihazdaki kopyalar silinir; hepsi bulutta kalır. Tekrar giriş yapınca geri gelir.', ok: 'Çıkış yap' }))) return
               const err = await signOut()
-              if (err && confirm(`${err}\n\nYine de çıkılsın mı? Gönderilmemiş değişiklikler KAYBOLUR.`)) await signOut(true)
+              if (err && (await askConfirm({ title: 'Yine de çıkılsın mı?', message: `${err} Gönderilmemiş değişiklikler kaybolur.`, ok: 'Yine de çık', danger: true }))) await signOut(true)
             }}
             data-testid="signout"
           >
@@ -774,7 +778,7 @@ export function SideNav({ active }: { active: SideKey | null }) {
             </span>
             <span className="grow">
               <b className="ellipsis block">{s.session ? (s.me ? `@${s.me}` : 'Hesabım') : 'Hesapsız'}</b>
-              <small className="ellipsis block">{s.session ? 'Hesap, yedek, ayarlar' : 'Yedek, ayarlar'}</small>
+              <small className="ellipsis block">{s.session ? 'Ayarlar' : 'Yedek, ayarlar'}</small>
             </span>
           </a>
           <button className="side-theme" onClick={() => setThemeOpen(true)} aria-label="Tema ve görünüm" title="Tema ve görünüm" data-testid="side-theme">

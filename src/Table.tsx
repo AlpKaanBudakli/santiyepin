@@ -1,3 +1,4 @@
+import { tellUser } from './Ask'
 import { useMemo, useState } from 'react'
 import { isOverdue, type CheckStatus } from './db'
 import { loadPref, savePref, useAll, type AllData } from './data'
@@ -290,7 +291,7 @@ export function TablePanel({ data, rootId, initialGroup }: { data: AllData; root
       })
       await shareOrDownload(file)
     } catch (e) {
-      alert('Excel oluşturulamadı: ' + ((e as Error)?.message ?? ''))
+      void tellUser('Excel oluşturulamadı', (e as Error)?.message ?? 'Bilinmeyen hata')
     } finally {
       setBusy(false)
     }
@@ -397,7 +398,12 @@ export function TableScreen({ rootId }: { rootId: string }) {
   const data = useAll()
   if (!data) return <div className="center-msg">Yükleniyor…</div>
   const root = data.byId.get(rootId)
-  if (!root) return <div className="center-msg">Bulunamadı. <a href="#/">Ana ekran</a></div>
+  if (!root)
+    return (
+      <div className="center-msg">
+        Bulunamadı. <a href="#/">Ana ekran</a>
+      </div>
+    )
   return (
     <div className="page wide">
       <header className="topbar">

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDismiss } from './useDismiss'
 import { InstallBanner } from './Install'
@@ -10,7 +11,23 @@ import { TasksCard } from './Tasks'
 import { WeatherLine } from './Weather'
 import { trCompare } from './util'
 import { placeLabel } from './PinList'
-import { AddPinFab, BottomNav, CloudButton, chooseProject, currentProjectId, GuestBanner, GuestNudge, KIND_ICON, KIND_LABEL, PlanPicker, PlanThumb, openCount, projectSheets, useGlobalSearch, type SearchHit } from './Shell'
+import {
+  AddPinFab,
+  BottomNav,
+  CloudButton,
+  chooseProject,
+  currentProjectId,
+  GuestBanner,
+  GuestNudge,
+  KIND_ICON,
+  KIND_LABEL,
+  PlanPicker,
+  PlanThumb,
+  openCount,
+  projectSheets,
+  useGlobalSearch,
+  type SearchHit,
+} from './Shell'
 import { confirmDeleteProject, renameProject } from './projectOps'
 
 export function Home() {
@@ -84,114 +101,114 @@ export function Home() {
         ) : (
           <div className="home-grid">
             <div className="home-main">
-            <div className="ga-today">
-              <TodayCard data={data} projectId={project.id} ro={ro} />
-            </div>
-            {sheets.length > 0 && (
-              <div className="ga-plans">
-                <div className="section-head">
-                  <h4 className="section-label">PLANLAR</h4>
-                  <button className="link-btn" onClick={() => setPicker('open')} data-testid="all-plans">
-                    Tümü ({sheets.length})
-                  </button>
-                </div>
-                <div className="plan-cards" data-testid="plan-cards">
-                  {sheets.slice(0, 8).map((s) => {
-                    const n = openCount(data, s.id)
-                    return (
-                      <a key={s.id} className="plan-card" href={`#/s/${s.id}`} data-testid="plan-card">
-                        <PlanThumb sheet={s} />
-                        <span className="pc-body">
-                          <b>{s.code}</b>
-                          <small className="muted">{data.byId.get(s.unit_id)?.name}</small>
-                        </span>
-                        {n > 0 && <span className="cnt red pc-cnt">{n}</span>}
-                      </a>
-                    )
-                  })}
-                </div>
+              <div className="ga-today">
+                <TodayCard data={data} projectId={project.id} ro={ro} />
               </div>
-            )}
+              {sheets.length > 0 && (
+                <div className="ga-plans">
+                  <div className="section-head">
+                    <h4 className="section-label">PLANLAR</h4>
+                    <button className="link-btn" onClick={() => setPicker('open')} data-testid="all-plans">
+                      Tümü ({sheets.length})
+                    </button>
+                  </div>
+                  <div className="plan-cards" data-testid="plan-cards">
+                    {sheets.slice(0, 8).map((s) => {
+                      const n = openCount(data, s.id)
+                      return (
+                        <a key={s.id} className="plan-card" href={`#/s/${s.id}`} data-testid="plan-card">
+                          <PlanThumb sheet={s} />
+                          <span className="pc-body">
+                            <b>{s.code}</b>
+                            <small className="muted">{data.byId.get(s.unit_id)?.name}</small>
+                          </span>
+                          {n > 0 && <span className="cnt red pc-cnt">{n}</span>}
+                        </a>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
             <div className="home-side">
-            {canSeeOwner(project.owner_id, sync, 'yapilacak', project.id) && (
-              <div className="ga-tasks">
-                <TasksCard data={data} projectId={project.id} ro={!canEditOwner(project.owner_id, sync, 'yapilacak', project.id)} />
-              </div>
-            )}
-            <div className="ga-onb">
-              <Onboarding data={data} project={project} onPick={() => setPicker('add')} ro={ro} />
-            </div>
-            {recentUnits.length > 0 && (
-              <div className="ga-recent">
-                <h4 className="section-label">SON AÇTIĞIN BÖLÜMLER</h4>
-                <div className="recents">
-                  {recentUnits.map((u) => {
-                    const t = data.tally(u.id)
-                    return (
-                      <a key={u.id} className="recent" href={`#/u/${u.id}`}>
-                        <small className="muted ellipsis">{data.path(u.id).split(' › ').slice(1).join(' › ') || project.name}</small>
-                        <b>{u.name}</b>
-                        {t.red + t.yellow > 0 && (
-                          <span className="recent-cnt">
-                            <StatusGlyph status="kirmizi" size={11} /> {t.red} <StatusGlyph status="sari" size={11} /> {t.yellow}
-                          </span>
-                        )}
-                      </a>
-                    )
-                  })}
+              {canSeeOwner(project.owner_id, sync, 'yapilacak', project.id) && (
+                <div className="ga-tasks">
+                  <TasksCard data={data} projectId={project.id} ro={!canEditOwner(project.owner_id, sync, 'yapilacak', project.id)} />
                 </div>
-              </div>
-            )}
-            <section className="card tree-mini ga-tree" data-testid="tree-mini">
-              <div className="today-head">
-                <b>Yapı ağacı</b>
-                <a className="link-btn small" href="#/y">
-                  Tümünü aç ›
-                </a>
-              </div>
-              {data.kids(project.id).length ? (
-                <ul className="rows tight">
-                  {data.kids(project.id).map((u) => {
-                    const ut = data.tally(u.id)
-                    const places = openPlaces(data, u.id).filter(([id]) => id !== u.id)
-                    return (
-                      <li key={u.id}>
-                        <a className="row clickable" href={`#/u/${u.id}`}>
-                          <Icon name="tree" size={16} className="muted" />
-                          <span className="grow">
-                            <b className="ellipsis block">{u.name}</b>
-                            <small className="muted">{data.kids(u.id).length ? `${data.kids(u.id).length} alt bölüm` : 'alt bölüm yok'}</small>
-                          </span>
-                          {ut.red > 0 && <span className="gc st-kirmizi">{ut.red}</span>}
-                          {ut.yellow > 0 && <span className="gc st-sari">{ut.yellow}</span>}
-                        </a>
-                        {places.length > 0 && (
-                          <ul className="tm-sub">
-                            {places.slice(0, 4).map(([id, c]) => (
-                              <li key={id}>
-                                <a href={`#/u/${id}/eksik`}>
-                                  <span className="grow ellipsis">{placeLabel(data, id, u.id)}</span>
-                                  {c.r > 0 && <span className="gc sm st-kirmizi">{c.r}</span>}
-                                  {c.y > 0 && <span className="gc sm st-sari">{c.y}</span>}
-                                </a>
-                              </li>
-                            ))}
-                            {places.length > 4 && (
-                              <li className="muted small-text">
-                                <a href={`#/u/${u.id}/eksik`}>+{places.length - 4} yer daha ›</a>
-                              </li>
-                            )}
-                          </ul>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ul>
-              ) : (
-                <p className="muted small-text no-margin">Henüz bölüm yok. Blok, kat, daire ekleyerek başla.</p>
               )}
-            </section>
+              <div className="ga-onb">
+                <Onboarding data={data} project={project} onPick={() => setPicker('add')} ro={ro} />
+              </div>
+              {recentUnits.length > 0 && (
+                <div className="ga-recent">
+                  <h4 className="section-label">SON AÇTIĞIN BÖLÜMLER</h4>
+                  <div className="recents">
+                    {recentUnits.map((u) => {
+                      const t = data.tally(u.id)
+                      return (
+                        <a key={u.id} className="recent" href={`#/u/${u.id}`}>
+                          <small className="muted ellipsis">{data.path(u.id).split(' › ').slice(1).join(' › ') || project.name}</small>
+                          <b>{u.name}</b>
+                          {t.red + t.yellow > 0 && (
+                            <span className="recent-cnt">
+                              <StatusGlyph status="kirmizi" size={11} /> {t.red} <StatusGlyph status="sari" size={11} /> {t.yellow}
+                            </span>
+                          )}
+                        </a>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+              <section className="card tree-mini ga-tree" data-testid="tree-mini">
+                <div className="today-head">
+                  <b>Yapı ağacı</b>
+                  <a className="link-btn small" href="#/y">
+                    Tümünü aç ›
+                  </a>
+                </div>
+                {data.kids(project.id).length ? (
+                  <ul className="rows tight">
+                    {data.kids(project.id).map((u) => {
+                      const ut = data.tally(u.id)
+                      const places = openPlaces(data, u.id).filter(([id]) => id !== u.id)
+                      return (
+                        <li key={u.id}>
+                          <a className="row clickable" href={`#/u/${u.id}`}>
+                            <Icon name="tree" size={16} className="muted" />
+                            <span className="grow">
+                              <b className="ellipsis block">{u.name}</b>
+                              <small className="muted">{data.kids(u.id).length ? `${data.kids(u.id).length} alt bölüm` : 'alt bölüm yok'}</small>
+                            </span>
+                            {ut.red > 0 && <span className="gc st-kirmizi">{ut.red}</span>}
+                            {ut.yellow > 0 && <span className="gc st-sari">{ut.yellow}</span>}
+                          </a>
+                          {places.length > 0 && (
+                            <ul className="tm-sub">
+                              {places.slice(0, 4).map(([id, c]) => (
+                                <li key={id}>
+                                  <a href={`#/u/${id}/eksik`}>
+                                    <span className="grow ellipsis">{placeLabel(data, id, u.id)}</span>
+                                    {c.r > 0 && <span className="gc sm st-kirmizi">{c.r}</span>}
+                                    {c.y > 0 && <span className="gc sm st-sari">{c.y}</span>}
+                                  </a>
+                                </li>
+                              ))}
+                              {places.length > 4 && (
+                                <li className="muted small-text">
+                                  <a href={`#/u/${u.id}/eksik`}>+{places.length - 4} yer daha ›</a>
+                                </li>
+                              )}
+                            </ul>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                ) : (
+                  <p className="muted small-text no-margin">Henüz bölüm yok. Blok, kat, daire ekleyerek başla.</p>
+                )}
+              </section>
             </div>
           </div>
         )}
@@ -401,7 +418,7 @@ function Onboarding({ data, project, onPick, ro }: { data: AllData; project: Uni
   for (let g = 0; leaf && data.kids(leaf.id).length && g < 20; g++) leaf = data.kids(leaf.id)[0]
   const steps = [
     { done: hasKids, title: 'Yapı ağacını kur', sub: 'Blok, kat, daire… istediğin kadar iç içe', href: '#/y' },
-    { done: hasSheet, title: 'Plan yükle', sub: 'AutoCAD’den aldığın tek sayfalık PDF', href: leaf ? `#/u/${leaf.id}` : '#/y' },
+    { done: hasSheet, title: 'Plan yükle', sub: 'AutoCAD’den aldığın PDF; çok sayfalı da olur', href: leaf ? `#/u/${leaf.id}` : '#/y' },
     { done: hasPin, title: 'İlk eksiği işaretle', sub: 'Plana dokun, fotoğraf çek, taşerona ata', onClick: onPick },
   ]
   const next = steps.findIndex((s) => !s.done)
@@ -518,19 +535,7 @@ export function ShareBanner({ ro, by }: { ro: boolean; by: string }) {
   )
 }
 
-function ProjectSwitcher({
-  data,
-  sync,
-  current,
-  onChoose,
-  onClose,
-}: {
-  data: AllData
-  sync: SyncState
-  current: Unit
-  onChoose: (id: string) => void
-  onClose: () => void
-}) {
+function ProjectSwitcher({ data, sync, current, onChoose, onClose }: { data: AllData; sync: SyncState; current: Unit; onChoose: (id: string) => void; onClose: () => void }) {
   const [name, setName] = useState('')
   const [pm, setPm] = useState<string | null>(null)
   const pmRef = useRef<HTMLDivElement>(null)
@@ -544,55 +549,55 @@ function ProjectSwitcher({
     const by = ownerLabel(p.owner_id, sync)
     return (
       <li key={p.id} className="proj-li">
-      <div className="row clickable" onClick={() => onChoose(p.id)}>
-        <span className="grow">
-          {p.id === current.id ? <b>{p.name} ✓</b> : p.name}
-          {by && (
-            <>
-              <br />
-              <small className="muted">
-                {by} · {canEditOwner(p.owner_id, sync) ? 'düzenleme' : 'görüntüleme'}
-              </small>
-            </>
+        <div className="row clickable" onClick={() => onChoose(p.id)}>
+          <span className="grow">
+            {p.id === current.id ? <b>{p.name} ✓</b> : p.name}
+            {by && (
+              <>
+                <br />
+                <small className="muted">
+                  {by} · {canEditOwner(p.owner_id, sync) ? 'düzenleme' : 'görüntüleme'}
+                </small>
+              </>
+            )}
+          </span>
+          {t.red > 0 && <span className="cnt red">{t.red}</span>}
+          {!by && (
+            <button
+              className="icon-btn"
+              onClick={(e) => {
+                e.stopPropagation()
+                setPm(pm === p.id ? null : p.id)
+              }}
+              aria-label={`${p.name} seçenekleri`}
+              data-testid="project-more"
+              data-menu-toggle
+            >
+              ⋯
+            </button>
           )}
-        </span>
-        {t.red > 0 && <span className="cnt red">{t.red}</span>}
-        {!by && (
-          <button
-            className="icon-btn"
-            onClick={(e) => {
-              e.stopPropagation()
-              setPm(pm === p.id ? null : p.id)
-            }}
-            aria-label={`${p.name} seçenekleri`}
-            data-testid="project-more"
-            data-menu-toggle
-          >
-            ⋯
-          </button>
-        )}
-      </div>
-      {pm === p.id && (
-        <div className="inline-add proj-acts" ref={pmRef}>
-          <button className="btn grow" onClick={() => (setPm(null), void renameProject(p))}>
-            Adını değiştir
-          </button>
-          <button
-            className="btn danger"
-            data-testid="project-delete"
-            onClick={async () => {
-              setPm(null)
-              await confirmDeleteProject(p)
-            }}
-          >
-            Projeyi sil
-          </button>
         </div>
-      )}
+        {pm === p.id && (
+          <div className="inline-add proj-acts" ref={pmRef}>
+            <button className="btn grow" onClick={() => (setPm(null), void renameProject(p))}>
+              Adını değiştir
+            </button>
+            <button
+              className="btn danger"
+              data-testid="project-delete"
+              onClick={async () => {
+                setPm(null)
+                await confirmDeleteProject(p)
+              }}
+            >
+              Projeyi sil
+            </button>
+          </div>
+        )}
       </li>
     )
   }
-  return (
+  return createPortal(
     <div className="sheet-back" onClick={onClose}>
       <div className="bottom-sheet" onClick={(e) => e.stopPropagation()} data-testid="project-sheet">
         <div className="sheet-head">
@@ -620,12 +625,17 @@ function ProjectSwitcher({
         <h4 className="section-label">BANA PAYLAŞILANLAR</h4>
         {shared.length === 0 ? (
           <p className="muted small-text">
-            Başkasının projelerini görmek için <a href="#/paylasim" onClick={onClose}>Paylaşım ve erişim</a> ekranından istek gönder.
+            Başkasının projelerini görmek için{' '}
+            <a href="#/paylasim" onClick={onClose}>
+              Paylaşım ve erişim
+            </a>{' '}
+            ekranından istek gönder.
           </p>
         ) : (
           <ul className="rows">{shared.map(row)}</ul>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
