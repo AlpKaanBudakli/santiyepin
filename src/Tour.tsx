@@ -71,9 +71,11 @@ function Tour({ onClose }: { onClose: () => void }) {
         <span className="tour-title">
           <Icon name="play" size={18} /> Nasıl kullanılır
         </span>
-        <button className="tour-skip" onClick={onClose} data-testid="tour-skip">
-          {ended ? 'Kapat' : 'Geç'} <span aria-hidden>✕</span>
-        </button>
+        {!ended && !failed && (
+          <button className="tour-skip" onClick={onClose} data-testid="tour-skip">
+            Geç <span aria-hidden>✕</span>
+          </button>
+        )}
       </div>
       <div className="tour-stage">
         {failed ? (
@@ -98,16 +100,19 @@ function Tour({ onClose }: { onClose: () => void }) {
           />
         )}
       </div>
-      <div className="tour-actions">
-        {ended && (
-          <button className="btn" onClick={again}>
-            Tekrar izle
+      {/* Oynarken tek çıkış sağ üstteki "Geç"; bitince (ya da açılamazsa) alttaki "Başla" */}
+      {(ended || failed) && (
+        <div className="tour-actions">
+          {ended && (
+            <button className="btn" onClick={again}>
+              Tekrar izle
+            </button>
+          )}
+          <button className="btn primary" onClick={onClose} data-testid="tour-start">
+            Başla
           </button>
-        )}
-        <button className="btn primary" onClick={onClose} data-testid="tour-start">
-          {ended || failed ? 'Başla' : 'Hemen başla'}
-        </button>
-      </div>
+        </div>
+      )}
     </div>
   )
 }
