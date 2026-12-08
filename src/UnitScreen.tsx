@@ -31,7 +31,7 @@ import {
   type Sheet,
   type Unit,
 } from './db'
-import { inspectPdf } from './pdf'
+import { inspectPdf, pageThumbs, splitPdf } from './pdf'
 import { fmtDate } from './PinSheet'
 import { BottomSheet } from './Files'
 import { AlignScreen, carried, previousRevision, sizeChanged } from './Align'
@@ -74,6 +74,8 @@ function Sheets({ unit }: { unit: Unit }) {
   }
 
   const [naming, setNaming] = useState<{ f: File; r: InspectOk } | null>(null)
+  const [multi, setMulti] = useState<{ f: File; pages: number; fixed: string | null } | null>(null)
+  const [progress, setProgress] = useState('')
 
   const reset = () => {
     revOf.current = null
@@ -86,6 +88,11 @@ function Sheets({ unit }: { unit: Unit }) {
     setMsg(null)
     try {
       const r = await inspectPdf(f)
+      if (!r.ok && r.pages) {
+        // Çok sayfalı set: hangi sayfaların pafta olacağını sor
+        setMulti({ f, pages: r.pages, fixed: revOf.current })
+        return
+      }
       if (!r.ok) {
         setMsg({ ok: false, text: r.error })
         reset()
@@ -133,6 +140,50 @@ function Sheets({ unit }: { unit: Unit }) {
     }
   }
 
+  /** Çok sayfalı PDF'ten seçilen sayfaları ayrı paftalar olarak ekler */
+  const addPages = async (f: File, list: { page: number; name: string; unit: string }[]) => {
+    setBusy(true)
+    setMsg(null)
+    let added = 0
+    let revs = 0
+    let elsewhere = 0
+    const failed: number[] = []
+    try {
+      const files = await splitPdf(
+        f,
+        list.map((x) => x.page),
+        list.map((x) => x.name),
+      )
+      for (let i = 0; i < files.length; i++) {
+        setProgress(`${i + 1}/${files.length} ekleniyor…`)
+        const r = await inspectPdf(files[i])
+        if (!r.ok) {
+          failed.push(list[i].page)
+          continue
+        }
+        const s = await addSheet(list[i].unit, list[i].name, files[i], r)
+        if (list[i].unit !== unit.id) elsewhere++
+        added++
+        if (s.revision > 1) revs++
+      }
+      setMsg({
+        ok: failed.length === 0,
+        text:
+          `${added} pafta eklendi` +
+          (revs ? ` (${revs} tanesi var olan paftanın yeni revizyonu)` : '') +
+          '.' +
+          (elsewhere ? ` ${elsewhere} tanesi alt bölümlere eklendi; oradan açabilirsin.` : '') +
+          (failed.length ? ` ${failed.join(', ')}. sayfa açılamadı.` : ''),
+      })
+    } catch {
+      setMsg({ ok: false, text: 'PDF bölünemedi. Dosya şifreli ya da bozuk olabilir.' })
+    } finally {
+      setProgress('')
+      setBusy(false)
+      reset()
+    }
+  }
+
   const all = [...(sheets ?? [])].sort((a, b) => trCompare(a.code, b.code) || b.revision - a.revision)
   const current = all.filter((x) => x.is_current)
   const old = all.filter((x) => !x.is_current)
@@ -141,7 +192,7 @@ function Sheets({ unit }: { unit: Unit }) {
       <div className="card-head">
         <h3>Paftalar</h3>
         <button className="btn small primary edit-only" disabled={busy} onClick={() => pick(null)} data-testid="upload-pdf">
-          {busy ? 'Kontrol ediliyor…' : '＋ PDF yükle'}
+          {progress || (busy ? 'Kontrol ediliyor…' : '＋ PDF yükle')}
         </button>
         <input ref={ref} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => void upload(e.target.files?.[0])} data-testid="pdf-input" />
       </div>
@@ -159,6 +210,24 @@ function Sheets({ unit }: { unit: Unit }) {
         </div>
       )}
       {align && <AlignScreen sheet={align} onClose={() => setAlign(null)} />}
+      {multi && (
+        <PagePicker
+          file={multi.f}
+          pages={multi.pages}
+          fixed={multi.fixed}
+          codes={[...new Set((sheets ?? []).filter((x) => x.is_current).map((x) => x.code))]}
+          unitId={unit.id}
+          onCancel={() => {
+            setMulti(null)
+            reset()
+          }}
+          onSave={(list) => {
+            const m = multi
+            setMulti(null)
+            void addPages(m.f, list)
+          }}
+        />
+      )}
       {naming && (
         <NameSheet
           fileName={naming.f.name}
@@ -174,11 +243,7 @@ function Sheets({ unit }: { unit: Unit }) {
           }}
         />
       )}
-      {all.length === 0 && (
-        <p className="muted">
-          AutoCAD’den aldığın tek sayfalık PDF’i yükle. Pafta üzerine dokunarak eksikleri işaretlersin.
-        </p>
-      )}
+      {all.length === 0 && <p className="muted">AutoCAD’den aldığın PDF’i yükle. Çok sayfalıysa hangi sayfaların pafta olacağını seçersin. Pafta üzerine dokunarak eksikleri işaretlersin.</p>}
       <ul className="rows">
         {current.map((s) => {
           const c = counts?.[s.id]
@@ -212,7 +277,9 @@ function Sheets({ unit }: { unit: Unit }) {
                     className="danger-text"
                     onClick={async () => {
                       setMenu(null)
-                      if (await askConfirm({ title: `“${s.code}” silinsin mi?`, message: `Rev ${s.revision} ve üzerindeki eksikler silinir. Çöp kutusundan geri alınabilir.`, ok: 'Sil', danger: true }))
+                      if (
+                        await askConfirm({ title: `“${s.code}” silinsin mi?`, message: `Rev ${s.revision} ve üzerindeki eksikler silinir. Çöp kutusundan geri alınabilir.`, ok: 'Sil', danger: true })
+                      )
                         undoToast(`“${s.code}” silindi`, await deleteSheet(s.id))
                     }}
                   >
@@ -249,6 +316,149 @@ function Sheets({ unit }: { unit: Unit }) {
 type InspectOk = Extract<Awaited<ReturnType<typeof inspectPdf>>, { ok: true }>
 
 /** Yeni pafta adı: dosya adıyla dolu gelir; aynı ad varsa revizyon olacağını söyler. */
+/** Çok sayfalı PDF: her sayfa ayrı pafta. Hangi sayfalar, hangi adlarla? */
+function PagePicker({
+  file,
+  pages,
+  fixed,
+  codes,
+  unitId,
+  onCancel,
+  onSave,
+}: {
+  file: File
+  pages: number
+  fixed: string | null
+  codes: string[]
+  unitId: string
+  onCancel: () => void
+  onSave: (list: { page: number; name: string; unit: string }[]) => void
+}) {
+  const data = useAll()
+  // Sayfa bu bölüme ya da altındaki bir bölüme (ör. bloğun katlarına) eklenebilir
+  const targets = data
+    ? [...data.descendants(unitId)]
+        .map((id) => data.byId.get(id))
+        .filter((u): u is Unit => !!u && !u.deleted_at)
+        .map((u) => ({
+          id: u.id,
+          name: u.name,
+          label: u.id === unitId ? `${u.name} (bu bölüm)` : [...data.path(u.id).split(' › '), u.name].slice(data.path(unitId).split(' › ').filter(Boolean).length + 1).join(' › ') || u.name,
+        }))
+    : [{ id: unitId, name: '', label: 'Bu bölüm' }]
+  const [units, setUnits] = useState<Record<number, string>>({})
+  const targetsRef = useRef(targets)
+  targetsRef.current = targets
+  const unitOf = (n: number) => (fixed ? unitId : (units[n] ?? unitId))
+  // Çizimlerde Türkçe harfler çoğu zaman ASCII yazılır (ZEMIN, CATI); iki tarafı da sadeleştirip karşılaştır
+  const fold: Record<string, string> = { ı: 'i', ç: 'c', ğ: 'g', ö: 'o', ş: 's', ü: 'u' }
+  const norm = (x: string) =>
+    x
+      .toLocaleLowerCase('tr')
+      .replace(/[ıçğöşü]/g, (c) => fold[c])
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()
+  const base = file.name.replace(/\.pdf$/i, '').trim() || 'Pafta'
+  const nums = Array.from({ length: pages }, (_, i) => i + 1)
+  const [thumbs, setThumbs] = useState<Record<number, string>>({})
+  const [names, setNames] = useState<Record<number, string>>(() => Object.fromEntries(nums.map((n) => [n, `${base} - ${n}`])))
+  const touched = useRef(new Set<number>())
+  // Revizyon yüklerken tek sayfa seçilir; yoksa hepsi seçili başlar
+  const [sel, setSel] = useState<number[]>(() => (fixed ? [1] : nums))
+  useEffect(() => {
+    let live = true
+    void pageThumbs(file, (n, url, guess, text) => {
+      if (!live) return
+      setThumbs((t) => ({ ...t, [n]: url }))
+      if (guess && !touched.current.has(n)) setNames((x) => ({ ...x, [n]: guess }))
+      // Sayfadaki yazıda alt bölüm adı geçiyorsa (ör. "1. KAT") o bölümü öner; en uzun eşleşme kazanır
+      const t = ` ${norm(text)} `
+      const hit = targetsRef.current.filter((u) => u.id !== unitId && u.name && t.includes(` ${norm(u.name)} `)).sort((a, b) => b.name.length - a.name.length)[0]
+      if (hit) setUnits((x) => (n in x ? x : { ...x, [n]: hit.id }))
+    }).catch(() => undefined)
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file])
+  const toggle = (n: number) => setSel(fixed ? [n] : sel.includes(n) ? sel.filter((x) => x !== n) : [...sel, n].sort((a, b) => a - b))
+  const nameOf = (n: number) => (fixed ?? names[n]?.trim()) || `${base} - ${n}`
+  const keyOf = (n: number) => `${unitOf(n)}|${nameOf(n)}`
+  const dupKeys = new Set(sel.map(keyOf).filter((x, i, a) => a.indexOf(x) !== i))
+  const dupNames = new Set(sel.filter((n) => dupKeys.has(keyOf(n))).map(nameOf))
+  return (
+    <BottomSheet title={fixed ? `“${fixed}” revizyonu: sayfa seç` : `${pages} sayfalık PDF`} onClose={onCancel} testid="page-picker">
+      <p className="muted small-text">
+        {fixed
+          ? 'Bu PDF birden çok sayfa. Revizyon olacak sayfayı seç.'
+          : `Her sayfa ayrı bir pafta olarak eklenir. İstemediklerinin işaretini kaldır, adlarını${targets.length > 1 ? ' ve hangi bölüme gideceğini' : ''} kontrol et.`}
+      </p>
+      {!fixed && (
+        <div className="chip-row">
+          <button className="chip" onClick={() => setSel(nums)}>
+            Tümünü seç
+          </button>
+          <button className="chip" onClick={() => setSel([])}>
+            Hiçbiri
+          </button>
+        </div>
+      )}
+      <div className="page-list">
+        {nums.map((n) => {
+          const on = sel.includes(n)
+          const nm = nameOf(n)
+          return (
+            <div key={n} className={`page-row${on ? ' on' : ''}`} data-testid="page-row">
+              <button type="button" className="page-thumb" onClick={() => toggle(n)} aria-pressed={on} aria-label={`${n}. sayfa`}>
+                {thumbs[n] ? <img src={thumbs[n]} alt="" /> : <span className="muted">{n}</span>}
+                <span className={`page-check${on ? ' on' : ''}`}>{on ? '✓' : ''}</span>
+              </button>
+              <div className="grow">
+                <small className="muted">{n}. sayfa</small>
+                {fixed ? (
+                  <b className="block">{fixed}</b>
+                ) : (
+                  <input
+                    value={names[n] ?? ''}
+                    onChange={(e) => {
+                      touched.current.add(n)
+                      setNames({ ...names, [n]: e.target.value })
+                    }}
+                    onFocus={() => on || toggle(n)}
+                    aria-label={`${n}. sayfanın pafta adı`}
+                    data-testid="page-name"
+                  />
+                )}
+                {!fixed && targets.length > 1 && (
+                  <select value={unitOf(n)} onChange={(e) => setUnits({ ...units, [n]: e.target.value })} aria-label={`${n}. sayfanın bölümü`} data-testid="page-unit">
+                    {targets.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {on && !fixed && unitOf(n) === unitId && codes.includes(nm) && <small className="info-text block">Bu adla pafta var: revizyon olarak eklenir.</small>}
+                {on && dupKeys.has(keyOf(n)) && <small className="warn-text block">Aynı ad iki kez seçildi.</small>}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      <div className="row-btns sticky-foot">
+        <button type="button" className="btn" onClick={onCancel}>
+          Vazgeç
+        </button>
+        <button className="btn primary" disabled={!sel.length || dupNames.size > 0} onClick={() => onSave(sel.map((n) => ({ page: n, name: nameOf(n), unit: unitOf(n) })))} data-testid="pages-save">
+          {fixed ? 'Revizyon olarak yükle' : `${sel.length} paftayı ekle`}
+        </button>
+      </div>
+    </BottomSheet>
+  )
+}
+
 function NameSheet({ fileName, codes, onCancel, onSave }: { fileName: string; codes: string[]; onCancel: () => void; onSave: (code: string) => void }) {
   const base = fileName.replace(/\.pdf$/i, '').trim() || 'Pafta'
   const [name, setName] = useState(base)
@@ -270,9 +480,7 @@ function NameSheet({ fileName, codes, onCancel, onSave }: { fileName: string; co
             Bu adla bir pafta zaten var. <b>Revizyon olarak yüklenecek</b>; eskisi arşive gider, eksikler yenisine taşınır.
           </p>
         ) : near ? (
-          <p className="warn-text">
-            “{near}” ile neredeyse aynı. Aynı paftanın revizyonuysa adı birebir aynı yaz; yoksa yeni pafta olarak eklenir.
-          </p>
+          <p className="warn-text">“{near}” ile neredeyse aynı. Aynı paftanın revizyonuysa adı birebir aynı yaz; yoksa yeni pafta olarak eklenir.</p>
         ) : (
           <p className="muted small-text">Yeni pafta olarak eklenecek. Adını sonra da değiştirebilirsin.</p>
         )}
@@ -301,7 +509,10 @@ function Checks({ unit }: { unit: Unit }) {
     <section className="card">
       <div className="card-head">
         <h3>
-          Test ve onay <small className="muted">{done}/{list.length}</small>
+          Test ve onay{' '}
+          <small className="muted">
+            {done}/{list.length}
+          </small>
         </h3>
         <button
           className="btn small edit-only"
@@ -351,7 +562,9 @@ function CheckRow({ c, open, toggle }: { c: Check; open: boolean; toggle: () => 
       <div className="row clickable" onClick={toggle}>
         <span className={`dot st-chk-${c.status}`} />
         <span className="grow">{c.title}</span>
-        <small className="muted" aria-hidden="true">{open ? '▴' : '▾'}</small>
+        <small className="muted" aria-hidden="true">
+          {open ? '▴' : '▾'}
+        </small>
         <small className="muted">{CHECK_LABEL[c.status]}</small>
       </div>
       {open && (
@@ -383,10 +596,7 @@ function CheckRow({ c, open, toggle }: { c: Check; open: boolean; toggle: () => 
             Onaylayan / not
             <input defaultValue={c.approver_note ?? ''} onBlur={(e) => e.target.value !== (c.approver_note ?? '') && void patch<Check>('checks', c.id, { approver_note: e.target.value })} />
           </label>
-          <button
-            className="btn danger small edit-only"
-            onClick={async () => undoToast(`“${c.title}” silindi`, await softDelete('checks', c.id))}
-          >
+          <button className="btn danger small edit-only" onClick={async () => undoToast(`“${c.title}” silindi`, await softDelete('checks', c.id))}>
             Maddeyi sil
           </button>
         </fieldset>
@@ -428,8 +638,7 @@ function Logs({ unit }: { unit: Unit }) {
     setAdding(false)
   }
 
-  const show = (l: (typeof logs)[number]) =>
-    l.answer_type === 'yuzde' ? `%${l.value_numeric}` : l.answer_type === 'sayi' ? String(l.value_numeric) : l.value_text
+  const show = (l: (typeof logs)[number]) => (l.answer_type === 'yuzde' ? `%${l.value_numeric}` : l.answer_type === 'sayi' ? String(l.value_numeric) : l.value_text)
 
   return (
     <section className="card">
@@ -646,7 +855,6 @@ export function UnitScreen({ unitId, initialTab }: { unitId: string; initialTab?
     </div>
   )
 }
-
 
 function LogEdit({ log, folders, onDone }: { log: LogRow; folders: string[]; onDone: () => void }) {
   const [title, setTitle] = useState(log.title)

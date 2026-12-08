@@ -1326,3 +1326,15 @@ body { -webkit-font-smoothing: antialiased; }
 .pin-foot { display: flex; gap: 10px; margin-top: 10px; }
 .pin-foot .btn { min-height: 46px; }
 .center-text { text-align: center; margin: 6px 0 0; }
+
+/* Çok sayfalı PDF: sayfa seçimi */
+.page-list { display: grid; gap: 8px; margin: 10px 0; max-height: 55dvh; overflow-y: auto; }
+.page-row { display: flex; gap: 10px; align-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 12px; opacity: .6; }
+.page-row.on { opacity: 1; border-color: var(--accent); }
+.page-row input { width: 100%; margin-top: 2px; }
+.page-thumb { position: relative; flex: none; width: 96px; height: 68px; border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 0; overflow: hidden; display: grid; place-items: center; cursor: pointer; }
+.page-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.page-check { position: absolute; top: 4px; left: 4px; width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--line); background: #fff; color: #fff; font-size: .8rem; display: grid; place-items: center; font-weight: 800; }
+.page-check.on { background: var(--accent); border-color: var(--accent); }
+.block { display: block; }
+.sticky-foot { position: sticky; bottom: 0; background: var(--surface, var(--card)); padding-top: 8px; }
