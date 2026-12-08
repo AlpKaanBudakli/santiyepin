@@ -124,11 +124,18 @@ export function GuestNudge({ data }: { data: AllData }) {
   const s = useSync()
   const [shown, setShown] = useState(false)
   const done = loadPref('guestWarned', false)
-  const base = loadPref<{ sheets: number; pins: number }>('guestBase', { sheets: 0, pins: 0 })
-  const enough = data.sheetsById.size > base.sheets || data.pins.length >= base.pins + 20
+  const sheets = data.sheetsById.size
+  const pins = data.pins.length
   useEffect(() => {
-    if (!s.session && s.guest && enough && !done) setShown(true)
-  }, [s.session, s.guest, enough, done])
+    if (s.session || !s.guest || done) return
+    // Kısa bir bekleme: örnek proje eklenirken (paftalar tek tek düşerken) uyarı açılmasın.
+    // Karşılaştırma tabanı örnek proje bittikten sonra kaydedildiği için zamanlayıcı içinde yeniden okunur.
+    const t = window.setTimeout(() => {
+      const base = loadPref<{ sheets: number; pins: number }>('guestBase', { sheets: 0, pins: 0 })
+      if (sheets > base.sheets || pins >= base.pins + 20) setShown(true)
+    }, 2500)
+    return () => window.clearTimeout(t)
+  }, [s.session, s.guest, done, sheets, pins])
   if (!shown) return null
   const close = () => (savePref('guestWarned', true), setShown(false))
   // Ana ekrana eklenmemiş iPhone Safari'si, uzun süre girilmeyen sitenin verisini siler

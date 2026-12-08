@@ -4,7 +4,6 @@ import { openTour, TourHost } from './Tour'
 import { installLabel, useInstallAction } from './Install'
 import { clearRecovery, markRecovery, setGuest, setRemember, supabase } from './sync'
 import { loadPref, savePref } from './data'
-import { createSampleProject } from './sample'
 
 const trMsg = (m: string) =>
   /Invalid login/i.test(m)
@@ -43,7 +42,6 @@ export function Login() {
     savePref('loginMode', null)
     return m ?? 'giris'
   })
-  const [sampleBusy, setSampleBusy] = useState(false)
   const [email, setEmail] = useState('')
   const [pass, setPass] = useState('')
   const [show, setShow] = useState(false)
@@ -317,19 +315,6 @@ export function Login() {
             </div>
             <button className="btn wide" onClick={() => setGuest(true)} data-testid="guest-start">
               Hesapsız dene
-            </button>
-            <button
-              className="link-btn"
-              disabled={sampleBusy}
-              onClick={async () => {
-                setSampleBusy(true)
-                const id = await createSampleProject()
-                savePref('project', id)
-                setGuest(true)
-              }}
-              data-testid="guest-sample"
-            >
-              {sampleBusy ? 'Örnek proje hazırlanıyor…' : 'Örnek projeyle dene →'}
             </button>
             <p className="small-text muted">Denerken kayıtların sadece bu cihazda tutulur. Hesap açtığında hepsi hesabına aktarılır.</p>
           </div>
