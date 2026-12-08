@@ -97,3 +97,8 @@ export async function promptInstall(): Promise<boolean> {
 }
 
 export const isPhone = isIOS || /Android/.test(ua)
+/** iOS 26 ve sonrası: Safari'de Paylaş düğmesi alttaki ⋯ menüsünün içinde */
+export const iosMajor = (() => {
+  const m = ua.match(/OS (\d+)_/) ?? ua.match(/Version\/(\d+)/)
+  return isIOS && m ? Number(m[1]) : 0
+})()

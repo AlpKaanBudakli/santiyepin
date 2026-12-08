@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { BottomSheet } from './Files'
 import { Icon } from './Icon'
-import { isPhone, promptInstall, useInstall, type InstallMode } from './install'
+import { iosMajor, isPhone, promptInstall, useInstall, type InstallMode } from './install'
 
 export const installLabel = isPhone ? 'Ana ekrana ekle' : 'Bilgisayara yükle'
 
@@ -82,17 +82,31 @@ export function InstallSheet({ mode, onClose }: { mode: InstallMode; onClose: ()
       {mode === 'ios' && (
         <>
           <ol className="install-steps">
+            {iosMajor >= 26 || iosMajor === 0 ? (
+              <>
+                <li>
+                  Safari'nin altındaki <b className="kbd">⋯</b> (üç nokta) düğmesine dokun.
+                </li>
+                <li>
+                  Açılan menüde <b className="kbd"><ShareGlyph /> Paylaş</b>'a dokun.
+                </li>
+              </>
+            ) : (
+              <li>
+                Safari'nin altındaki <b className="kbd"><ShareGlyph /> Paylaş</b> düğmesine dokun.
+              </li>
+            )}
             <li>
-              Alttaki <b className="kbd"><ShareGlyph /> Paylaş</b> düğmesine dokun.
+              Listeyi aşağı kaydır, <b>“Ana Ekrana Ekle”</b>yi seç. Yoksa en alttaki “Eylemleri Düzenle”den ekleyebilirsin.
             </li>
             <li>
-              Açılan listede <b>“Ana Ekrana Ekle”</b>yi seç. Görmüyorsan listeyi aşağı kaydır.
-            </li>
-            <li>
-              Sağ üstteki <b>Ekle</b>'ye dokun. ŞantiyePin simgesi ana ekranına gelir.
+              “Web uygulaması olarak aç” açık kalsın, sağ üstteki <b>Ekle</b>'ye dokun.
             </li>
           </ol>
-          <p className="muted small-text">Ana ekrandaki simgeden açınca bir kez daha giriş yapman gerekebilir; iPhone, Safari ile ana ekran uygulamasını ayrı tutar.</p>
+          <p className="muted small-text">iPhone, uygulamaları tek dokunuşla kurmaya izin vermiyor; bu adımlar bir kez yapılır. Ana ekrandaki simgeden açınca bir kez daha giriş yapman gerekebilir.</p>
+          <div className="install-arrow" aria-hidden>
+            ↓
+          </div>
         </>
       )}
       {mode === 'ios-other' && (
@@ -102,7 +116,7 @@ export function InstallSheet({ mode, onClose }: { mode: InstallMode; onClose: ()
             <li>Aşağıdan bağlantıyı kopyala.</li>
             <li>Safari'yi aç, adres çubuğuna yapıştır.</li>
             <li>
-              <b className="kbd"><ShareGlyph /> Paylaş</b> → <b>“Ana Ekrana Ekle”</b>.
+              <b className="kbd">⋯</b> → <b className="kbd"><ShareGlyph /> Paylaş</b> → <b>“Ana Ekrana Ekle”</b>.
             </li>
           </ol>
           <button

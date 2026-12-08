@@ -1321,3 +1321,5 @@ body { -webkit-font-smoothing: antialiased; }
   .seg.mini { display: flex; }
   .seg.mini .seg-btn { flex: 1; }
 }
+.install-arrow { text-align: center; font-size: 2rem; color: var(--accent); animation: install-bob 1.2s ease-in-out infinite; margin: -4px 0 4px; }
+@keyframes install-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
