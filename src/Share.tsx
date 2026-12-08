@@ -135,9 +135,9 @@ export function ShareScreen() {
         <main>
           <section className="card guest-card">
             <b>Paylaşım için hesap gerekli</b>
-            <p className="small-text muted">Başkasının projesine erişmek ya da kendi projeni paylaşmak için ücretsiz hesap aç. Misafir olarak girdiğin veriler hesabına taşınır.</p>
+            <p className="small-text muted">Başkasının projesine erişmek ya da kendi projeni paylaşmak için ücretsiz hesap aç. Denerken girdiğin kayıtlar da hesabına aktarılır.</p>
             <button className="btn primary" onClick={() => toSignup()}>
-              Hesap oluştur ya da giriş yap
+              Hesap aç ya da giriş yap
             </button>
           </section>
         </main>
@@ -167,20 +167,31 @@ export function ShareScreen() {
           <div className="inline-add">
             <div className="prefix-input grow">
               <span>@</span>
-              <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void request()} placeholder="kullanici_adi" autoCapitalize="none" autoCorrect="off" aria-label="Kullanıcı adı" data-testid="share-user" />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && void request()}
+                placeholder="kullanici_adi"
+                autoCapitalize="none"
+                autoCorrect="off"
+                aria-label="Kullanıcı adı"
+                data-testid="share-user"
+              />
             </div>
             <button className="btn primary" disabled={busy} onClick={() => void request()} data-testid="share-request">
               İstek gönder
             </button>
           </div>
           {msg && <div className={msg.ok ? 'ok-text' : 'err-text'}>{msg.text}</div>}
-          {s.me && <p className="muted small-text">Senin kullanıcı adın: <b>@{s.me}</b> — başkaları sana bununla istek gönderir.</p>}
+          {s.me && (
+            <p className="muted small-text">
+              Senin kullanıcı adın: <b>@{s.me}</b> — başkaları sana bununla istek gönderir.
+            </p>
+          )}
         </section>
 
         <section className="card">
-          <h3>
-            Hesabıma erişim istekleri {pending.length > 0 && <span className="cnt red">{pending.length}</span>}
-          </h3>
+          <h3>Hesabıma erişim istekleri {pending.length > 0 && <span className="cnt red">{pending.length}</span>}</h3>
           {grants === null && !err && <p className="muted">Yükleniyor…</p>}
           {grants && pending.length === 0 && <p className="muted small-text">Bekleyen istek yok.</p>}
           {pending.map((g) => (
@@ -194,7 +205,10 @@ export function ShareScreen() {
                 <button className="btn small primary" onClick={() => setEdit(g)} data-testid="approve-open">
                   Sınırları belirle ve onayla
                 </button>
-                <button className="btn small danger" onClick={() => void act(() => supabase.from('access_grants').update({ status: 'reddedildi', decided_at: new Date().toISOString() }).eq('id', g.id), 'Reddedildi.')}>
+                <button
+                  className="btn small danger"
+                  onClick={() => void act(() => supabase.from('access_grants').update({ status: 'reddedildi', decided_at: new Date().toISOString() }).eq('id', g.id), 'Reddedildi.')}
+                >
                   Reddet
                 </button>
               </div>
@@ -235,7 +249,8 @@ export function ShareScreen() {
             )
           })}
           <p className="muted small-text">
-            Neleri göreceğini, hangi projelere gireceğini ve ne kadar süre erişeceğini sen belirlersin. Sınırları daraltırsan, karşı tarafın cihazındaki kopyalar da silinir. Kalıcı silme her zaman sadece sende.
+            Neleri göreceğini, hangi projelere gireceğini ve ne kadar süre erişeceğini sen belirlersin. Sınırları daraltırsan, karşı tarafın cihazındaki kopyalar da silinir. Kalıcı silme her zaman
+            sadece sende.
           </p>
         </section>
 
@@ -260,7 +275,12 @@ export function ShareScreen() {
                   </div>
                 )}
               </div>
-              <button className="btn small" onClick={() => confirm(g.status === 'onaylandi' ? 'Bu hesaba erişimden çıkılsın mı?' : 'İstek geri çekilsin mi?') && void act(() => supabase.from('access_grants').delete().eq('id', g.id))}>
+              <button
+                className="btn small"
+                onClick={() =>
+                  confirm(g.status === 'onaylandi' ? 'Bu hesaba erişimden çıkılsın mı?' : 'İstek geri çekilsin mi?') && void act(() => supabase.from('access_grants').delete().eq('id', g.id))
+                }
+              >
                 {g.status === 'onaylandi' ? 'Erişimden çık' : g.status === 'bekliyor' ? 'İsteği geri çek' : 'Sil'}
               </button>
             </div>
@@ -280,7 +300,19 @@ export function ShareScreen() {
               () =>
                 supabase
                   .from('access_grants')
-                  .update(noScope ? { status: 'onaylandi', role: sc.role, decided_at: new Date().toISOString() } : { status: 'onaylandi', role: sc.role, projects: sc.projects, modules: sc.modules, edit_modules: sc.edit_modules ?? null, expires_at: sc.expires_at, ...(wasPending ? { decided_at: new Date().toISOString() } : {}) })
+                  .update(
+                    noScope
+                      ? { status: 'onaylandi', role: sc.role, decided_at: new Date().toISOString() }
+                      : {
+                          status: 'onaylandi',
+                          role: sc.role,
+                          projects: sc.projects,
+                          modules: sc.modules,
+                          edit_modules: sc.edit_modules ?? null,
+                          expires_at: sc.expires_at,
+                          ...(wasPending ? { decided_at: new Date().toISOString() } : {}),
+                        },
+                  )
                   .eq('id', edit.id),
               wasPending ? 'Onaylandı. Sadece seçtiğin sınırlar içinde görebilir.' : 'Sınırlar güncellendi.',
             )
@@ -304,12 +336,10 @@ function GrantSheet({ grant, who, projects, onClose, onSave }: { grant: Grant; w
     }
   })()
   // Her bölüm için görmez / görür / düzenler
-  const [lv, setLv] = useState<Record<EditKey, Level>>(() =>
-    fresh && !grant.modules ? levelsOf({ role: 'izleyici', modules: DEFAULT_MODULES, edit_modules: [] }) : levelsOf(grant),
-  )
+  const [lv, setLv] = useState<Record<EditKey, Level>>(() => (fresh && !grant.modules ? levelsOf({ role: 'izleyici', modules: DEFAULT_MODULES, edit_modules: [] }) : levelsOf(grant)))
   const [all, setAll] = useState(fresh ? false : grant.projects === null)
-  const [picked, setPicked] = useState<string[]>(() =>
-    grant.projects ?? (fresh ? (current && sorted.some((p) => p.id === current) ? [current] : sorted.slice(0, 1).map((p) => p.id)) : sorted.map((p) => p.id)),
+  const [picked, setPicked] = useState<string[]>(
+    () => grant.projects ?? (fresh ? (current && sorted.some((p) => p.id === current) ? [current] : sorted.slice(0, 1).map((p) => p.id)) : sorted.map((p) => p.id)),
   )
   const initialDays = grant.expires_at ? 'tarih' : 'suresiz'
   const [exp, setExp] = useState<'suresiz' | '7' | '30' | '90' | 'tarih'>(initialDays)
@@ -349,7 +379,14 @@ function GrantSheet({ grant, who, projects, onClose, onSave }: { grant: Grant; w
             </span>
             <div className="seg mini" role="radiogroup" aria-label={r.label}>
               {(r.k === 'yapi' ? (['gor', 'duzenle'] as Level[]) : (['yok', 'gor', 'duzenle'] as Level[])).map((l) => (
-                <button key={l} role="radio" aria-checked={lv[r.k] === l} className={`seg-btn${lv[r.k] === l ? ` on lv-${l}` : ''}`} onClick={() => setLv({ ...lv, [r.k]: l })} data-testid={`perm-${r.k}-${l}`}>
+                <button
+                  key={l}
+                  role="radio"
+                  aria-checked={lv[r.k] === l}
+                  className={`seg-btn${lv[r.k] === l ? ` on lv-${l}` : ''}`}
+                  onClick={() => setLv({ ...lv, [r.k]: l })}
+                  data-testid={`perm-${r.k}-${l}`}
+                >
                   {{ yok: 'Görmez', gor: 'Görür', duzenle: 'Düzenler' }[l]}
                 </button>
               ))}

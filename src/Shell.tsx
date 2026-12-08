@@ -1,3 +1,4 @@
+import { isStandalone } from './install'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { openTour } from './Tour'
 import { useDismiss } from './useDismiss'
@@ -78,11 +79,11 @@ export function CloudButton() {
   let icon: IconName = 'cloudOk'
   let label = 'Bulutla eşit'
   let cls = 'ok'
-  if (!s.session) (icon = 'phone'), (label = 'Misafir modu: veriler bu cihazda'), (cls = 'guest')
-  else if (s.phase === 'calisiyor') (icon = 'cloudSync'), (label = 'Eşitleniyor'), (cls = 'run')
-  else if (s.phase === 'cevrimdisi') (icon = 'cloudOff'), (label = s.pending ? `Çevrimdışı · ${s.pending} değişiklik bekliyor` : 'Çevrimdışı'), (cls = 'wait')
-  else if (s.phase === 'hata') (icon = 'alert'), (label = 'Eşitlemede sorun var'), (cls = 'err')
-  else if (s.pending) (icon = 'cloudSync'), (label = `${s.pending} değişiklik gönderilecek`), (cls = 'run')
+  if (!s.session) ((icon = 'phone'), (label = 'Deneme modu: kayıtlar bu cihazda'), (cls = 'guest'))
+  else if (s.phase === 'calisiyor') ((icon = 'cloudSync'), (label = 'Eşitleniyor'), (cls = 'run'))
+  else if (s.phase === 'cevrimdisi') ((icon = 'cloudOff'), (label = s.pending ? `Çevrimdışı · ${s.pending} değişiklik bekliyor` : 'Çevrimdışı'), (cls = 'wait'))
+  else if (s.phase === 'hata') ((icon = 'alert'), (label = 'Eşitlemede sorun var'), (cls = 'err'))
+  else if (s.pending) ((icon = 'cloudSync'), (label = `${s.pending} değişiklik gönderilecek`), (cls = 'run'))
   return (
     <>
       <button className={`cloud-btn ${cls}`} onClick={() => setOpen(true)} aria-label={`Hesap ve senkron: ${label}`} title={label} data-testid="sync-badge">
@@ -103,10 +104,10 @@ export function GuestBanner() {
     <div className="guest-banner" data-testid="guest-banner">
       <Icon name="phone" size={18} />
       <span className="grow">
-        <b>Misafir modu</b> · veriler yalnızca bu cihazda
+        <b>Deneme modu</b> · kayıtların sadece bu cihazda
       </span>
       <button className="btn small primary" onClick={() => toSignup()} data-testid="guest-signup">
-        Hesap oluştur
+        Hesap aç
       </button>
     </div>
   )
@@ -130,21 +131,24 @@ export function GuestNudge({ data }: { data: AllData }) {
   }, [s.session, s.guest, enough, done])
   if (!shown) return null
   const close = () => (savePref('guestWarned', true), setShown(false))
+  // Ana ekrana eklenmemiş iPhone Safari'si, uzun süre girilmeyen sitenin verisini siler
+  const iosSafari = /iP(hone|ad|od)/.test(navigator.userAgent) && !isStandalone()
   return (
     <div className="sheet-back" onClick={close}>
       <div className="bottom-sheet" onClick={(e) => e.stopPropagation()} data-testid="guest-nudge">
         <div className="nudge-icon">
           <Icon name="cloud" size={34} />
         </div>
-        <h3>Emeğin kaybolmasın</h3>
+        <h3>Kayıtlarını güvenceye al</h3>
         <p className="small-text">
-          Şu an girdiğin her şey yalnızca bu telefonda duruyor. Telefon değişir, sıfırlanır ya da tarayıcı verisi silinirse gider. 30 saniyede ücretsiz hesap aç; girdiklerin olduğu gibi buluta taşınsın, başka cihazdan da açılsın.
+          Şu ana kadar girdiklerin sadece bu cihazda duruyor. Telefon değişirse ya da tarayıcı verileri silinirse geri gelmez.
+          {iosSafari && ' iPhone’da Safari, siteye birkaç gün girilmezse bu kayıtları kendiliğinden silebilir.'} Ücretsiz hesap açtığında hepsi hesabına aktarılır, başka cihazdan da açabilirsin.
         </p>
         <button className="btn primary wide" onClick={() => (close(), toSignup())} data-testid="nudge-signup">
-          Hesap oluştur
+          Hesap aç
         </button>
         <button className="btn wide" onClick={close}>
-          Şimdilik misafir devam et
+          Şimdilik denemeye devam et
         </button>
       </div>
     </div>
@@ -207,7 +211,11 @@ export function PlanThumb({ sheet }: { sheet: Sheet }) {
     let live = true
     const el = ref.current
     const go = () => {
-      if (!inflight.has(sheet.id)) inflight.set(sheet.id, makeThumb(sheet).catch(() => null))
+      if (!inflight.has(sheet.id))
+        inflight.set(
+          sheet.id,
+          makeThumb(sheet).catch(() => null),
+        )
       void inflight.get(sheet.id)!.then((u) => live && u && setUrl(u))
     }
     if (!el || !('IntersectionObserver' in window)) go()
@@ -269,7 +277,19 @@ export function AddPinFab({ data, projectId }: { data: AllData; projectId: strin
   )
 }
 
-export function PlanPicker({ data, projectId, onClose, title = 'Hangi plana eksik ekleyeceksin?', mode = 'add' }: { data: AllData; projectId: string; onClose: () => void; title?: string; mode?: 'add' | 'open' }) {
+export function PlanPicker({
+  data,
+  projectId,
+  onClose,
+  title = 'Hangi plana eksik ekleyeceksin?',
+  mode = 'add',
+}: {
+  data: AllData
+  projectId: string
+  onClose: () => void
+  title?: string
+  mode?: 'add' | 'open'
+}) {
   const [q, setQ] = useState('')
   const sheets = projectSheets(data, projectId)
   const ql = q.trim().toLocaleLowerCase('tr')
@@ -442,10 +462,10 @@ export function MoreScreen() {
           ) : (
             <>
               <div className="guest-card">
-                <b>Misafir olarak kullanıyorsun</b>
-                <p className="small-text muted">Veriler yalnızca bu cihazda. Hesap açınca hepsi buluta taşınır; paylaşım, taşeron linki ve başka cihazdan erişim açılır.</p>
+                <b>Deneme modundasın</b>
+                <p className="small-text muted">Kayıtların sadece bu cihazda. Hesap açtığında hepsi hesabına aktarılır; paylaşım, taşeron linki ve başka cihazdan erişim de açılır.</p>
                 <button className="btn primary" onClick={() => toSignup()} data-testid="more-signup">
-                  Hesap oluştur ya da giriş yap
+                  Hesap aç ya da giriş yap
                 </button>
               </div>
             </>
@@ -453,7 +473,13 @@ export function MoreScreen() {
         </section>
         <section className="menu-group">
           <h4 className="section-label">GÖRÜNÜM</h4>
-          <Item onClick={() => setThemeOpen(true)} icon="palette" title="Tema ve görünüm" sub={`${{ sistem: 'Sistem', acik: 'Açık', koyu: 'Koyu', gunes: 'Güneş' }[theme.mode]} tema · vurgu rengi · yazı boyutu`} testid="theme-item" />
+          <Item
+            onClick={() => setThemeOpen(true)}
+            icon="palette"
+            title="Tema ve görünüm"
+            sub={`${{ sistem: 'Sistem', acik: 'Açık', koyu: 'Koyu', gunes: 'Güneş' }[theme.mode]} tema · vurgu rengi · yazı boyutu`}
+            testid="theme-item"
+          />
         </section>
         <section className="menu-group">
           <h4 className="section-label">YARDIM</h4>
@@ -530,11 +556,34 @@ export function useGlobalSearch(data: AllData | undefined, projectId: string | n
     if (!uid || !ids.has(uid)) continue
     const sub = p.subcontractor_id ? data.subs.get(p.subcontractor_id)?.name : null
     if (has(p.title) || has(p.note) || has(sub) || (/^\d+$/.test(num) && String(p.pin_no) === num))
-      out.push({ kind: 'eksik', id: p.id, title: `#${p.pin_no} ${p.title || 'Başlıksız eksik'}`, sub: [data.path(uid).split(' › ').slice(1).join(' › '), data.byId.get(uid)?.name, sub].filter(Boolean).join(' › '), href: `#/s/${p.sheet_id}/${p.id}`, status: p.status })
+      out.push({
+        kind: 'eksik',
+        id: p.id,
+        title: `#${p.pin_no} ${p.title || 'Başlıksız eksik'}`,
+        sub: [data.path(uid).split(' › ').slice(1).join(' › '), data.byId.get(uid)?.name, sub].filter(Boolean).join(' › '),
+        href: `#/s/${p.sheet_id}/${p.id}`,
+        status: p.status,
+      })
   }
-  for (const t of tasks) if (has(t.title) || has(t.note)) out.push({ kind: 'is', id: t.id, title: (t.done_at ? '✓ ' : '') + t.title, sub: t.due_date ? new Date(t.due_date + 'T00:00').toLocaleDateString('tr', { day: 'numeric', month: 'short' }) : 'Tarihsiz', href: '#/is' })
+  for (const t of tasks)
+    if (has(t.title) || has(t.note))
+      out.push({
+        kind: 'is',
+        id: t.id,
+        title: (t.done_at ? '✓ ' : '') + t.title,
+        sub: t.due_date ? new Date(t.due_date + 'T00:00').toLocaleDateString('tr', { day: 'numeric', month: 'short' }) : 'Tarihsiz',
+        href: '#/is',
+      })
   for (const s of data.subs.values()) if (has(s.name) || has(s.trade)) out.push({ kind: 'taseron', id: s.id, title: s.name, sub: s.trade ?? 'Taşeron', href: `#/e/${projectId}/hepsi/${s.id}` })
-  for (const d of docs) if (has(d.name) || has(d.body)) out.push({ kind: 'dosya', id: d.id, title: d.name, sub: d.kind === 'link' ? 'Bağlantı' : d.kind === 'note' ? 'Not' : 'Dosya', href: d.kind === 'file' && /pdf/i.test(d.mime ?? d.name) ? `#/r/${d.id}` : `#/d/${projectId}${d.folder_id ? '/' + d.folder_id : ''}` })
+  for (const d of docs)
+    if (has(d.name) || has(d.body))
+      out.push({
+        kind: 'dosya',
+        id: d.id,
+        title: d.name,
+        sub: d.kind === 'link' ? 'Bağlantı' : d.kind === 'note' ? 'Not' : 'Dosya',
+        href: d.kind === 'file' && /pdf/i.test(d.mime ?? d.name) ? `#/r/${d.id}` : `#/d/${projectId}${d.folder_id ? '/' + d.folder_id : ''}`,
+      })
   const order = ['bolum', 'is', 'eksik', 'taseron', 'dosya']
   return out.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || trCompare(a.title, b.title)).slice(0, 80)
 }
@@ -597,7 +646,16 @@ export function SideNav({ active }: { active: SideKey | null }) {
 
       <div className="side-project">
         <button className="side-proj-btn" onClick={() => setMenu((v) => !v)} aria-expanded={menu} data-testid="side-project" data-menu-toggle>
-          <span className="proj-avatar small">{project ? project.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toLocaleUpperCase('tr')).join('') : '+'}</span>
+          <span className="proj-avatar small">
+            {project
+              ? project.name
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((w) => w[0]!.toLocaleUpperCase('tr'))
+                  .join('')
+              : '+'}
+          </span>
           <span className="grow">
             <small>Proje</small>
             <b className="ellipsis block">{project?.name ?? 'Proje seç'}</b>
@@ -678,7 +736,13 @@ export function SideNav({ active }: { active: SideKey | null }) {
 
       <nav className="side-list">
         {items.map((it) => (
-          <a key={it.k} href={it.href} className={`side-item${active === it.k ? ' on' : ''}${it.need && !pid ? ' off' : ''}`} aria-current={active === it.k ? 'page' : undefined} data-testid={`side-${it.k}`}>
+          <a
+            key={it.k}
+            href={it.href}
+            className={`side-item${active === it.k ? ' on' : ''}${it.need && !pid ? ' off' : ''}`}
+            aria-current={active === it.k ? 'page' : undefined}
+            data-testid={`side-${it.k}`}
+          >
             <Icon name={it.icon} size={20} />
             <span className="grow">{it.label}</span>
             {!!it.badge && <span className={`cnt ${it.k === 'paylasim' ? 'red' : 'soft'}`}>{it.badge}</span>}
@@ -689,27 +753,27 @@ export function SideNav({ active }: { active: SideKey | null }) {
       <div className="side-foot">
         {!s.session && s.guest && (
           <div className="side-guest">
-            <b>Misafir modu</b>
-            <small>Veriler yalnızca bu cihazda.</small>
+            <b>Deneme modu</b>
+            <small>Kayıtların sadece bu cihazda.</small>
             <button className="btn small primary" onClick={() => toSignup()}>
-              Hesap oluştur
+              Hesap aç
             </button>
           </div>
         )}
         <div className="side-row">
-        <a href="#/m" className={`side-account grow${active === 'daha' ? ' on' : ''}`} data-testid="side-more">
-          <span className="side-avatar">
-            <Icon name="user" size={18} />
-          </span>
-          <span className="grow">
-            <b className="ellipsis block">{s.session ? (s.me ? `@${s.me}` : 'Hesabım') : 'Misafir'}</b>
-            <small className="ellipsis block">{s.session ? 'Hesap, yedek, ayarlar' : 'Yedek, ayarlar'}</small>
-          </span>
-        </a>
-        <button className="side-theme" onClick={() => setThemeOpen(true)} aria-label="Tema ve görünüm" title="Tema ve görünüm" data-testid="side-theme">
-          <Icon name={theme.mode === 'koyu' ? 'moon' : 'sun'} size={20} />
-        </button>
-        <CloudButton />
+          <a href="#/m" className={`side-account grow${active === 'daha' ? ' on' : ''}`} data-testid="side-more">
+            <span className="side-avatar">
+              <Icon name="user" size={18} />
+            </span>
+            <span className="grow">
+              <b className="ellipsis block">{s.session ? (s.me ? `@${s.me}` : 'Hesabım') : 'Hesapsız'}</b>
+              <small className="ellipsis block">{s.session ? 'Hesap, yedek, ayarlar' : 'Yedek, ayarlar'}</small>
+            </span>
+          </a>
+          <button className="side-theme" onClick={() => setThemeOpen(true)} aria-label="Tema ve görünüm" title="Tema ve görünüm" data-testid="side-theme">
+            <Icon name={theme.mode === 'koyu' ? 'moon' : 'sun'} size={20} />
+          </button>
+          <CloudButton />
         </div>
       </div>
       {themeOpen && <ThemeSheet onClose={() => setThemeOpen(false)} />}

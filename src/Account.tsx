@@ -11,16 +11,20 @@ export function OldSyncBadge() {
   const [open, setOpen] = useState(false)
   let label = 'Bulutta'
   let cls = 'ok'
-  if (s.phase === 'calisiyor') (label = 'Eşitleniyor'), (cls = 'run')
-  else if (s.phase === 'cevrimdisi') (label = s.pending ? `${s.pending} bekliyor` : 'Çevrimdışı'), (cls = 'wait')
-  else if (s.phase === 'hata') (label = 'Senkron hatası'), (cls = 'err')
-  else if (s.pending) (label = `${s.pending} bekliyor`), (cls = 'wait')
+  if (s.phase === 'calisiyor') ((label = 'Eşitleniyor'), (cls = 'run'))
+  else if (s.phase === 'cevrimdisi') ((label = s.pending ? `${s.pending} bekliyor` : 'Çevrimdışı'), (cls = 'wait'))
+  else if (s.phase === 'hata') ((label = 'Senkron hatası'), (cls = 'err'))
+  else if (s.pending) ((label = `${s.pending} bekliyor`), (cls = 'wait'))
   return (
     <>
       <button className={`sync-badge ${cls}`} onClick={() => setOpen(true)} data-testid="sync-badge" aria-label={`Hesap ve senkron: ${label}`}>
         <span className="sync-dot" />
         {label}
-        {s.incoming > 0 && <span className="req-dot" aria-label={`${s.incoming} erişim isteği`}>{s.incoming}</span>}
+        {s.incoming > 0 && (
+          <span className="req-dot" aria-label={`${s.incoming} erişim isteği`}>
+            {s.incoming}
+          </span>
+        )}
       </button>
       {open && <AccountSheet onClose={() => setOpen(false)} />}
     </>
@@ -34,14 +38,14 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
       <div className="sheet-back" onClick={onClose}>
         <div className="bottom-sheet" onClick={(e) => e.stopPropagation()} data-testid="account-sheet">
           <div className="sheet-head">
-            <strong>Misafir modu</strong>
+            <strong>Deneme modu</strong>
             <button className="icon-btn" onClick={onClose} aria-label="Kapat">
               ✕
             </button>
           </div>
-          <p className="small-text">Girdiğin her şey yalnızca bu cihazda duruyor. Hesap açarsan hepsi olduğu gibi buluta taşınır; başka cihazdan açabilir, projeni paylaşabilir, taşerona link gönderebilirsin.</p>
+          <p className="small-text">Kayıtların sadece bu cihazda duruyor. Hesap açtığında hepsi hesabına aktarılır; başka cihazdan açabilir, projeni paylaşabilir, taşerona link gönderebilirsin.</p>
           <button className="btn primary wide" onClick={() => (onClose(), toSignup())} data-testid="acct-signup">
-            Hesap oluştur ya da giriş yap
+            Hesap aç ya da giriş yap
           </button>
         </div>
       </div>

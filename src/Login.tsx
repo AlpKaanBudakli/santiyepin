@@ -305,9 +305,9 @@ export function Login() {
         {!navigator.onLine && <p className="muted small-text">Şu an çevrimdışısın. İlk giriş için internet gerekir; sonra uygulama internetsiz de açılır.</p>}
         {mode === 'kod' ? null : wasGuest ? (
           <div className="login-guest">
-            <p className="small-text muted">Misafir olarak girdiğin veriler bu cihazda duruyor. Hesap açınca ya da giriş yapınca hepsi hesabına taşınır.</p>
+            <p className="small-text muted">Denerken girdiğin kayıtlar bu cihazda duruyor. Hesap açtığında ya da giriş yaptığında hepsi hesabına aktarılır.</p>
             <button className="link-btn" onClick={() => setGuest(true)} data-testid="guest-back">
-              ← Misafir olarak devam et
+              ← Denemeye devam et
             </button>
           </div>
         ) : (
@@ -331,7 +331,7 @@ export function Login() {
             >
               {sampleBusy ? 'Örnek proje hazırlanıyor…' : 'Örnek projeyle dene →'}
             </button>
-            <p className="small-text muted">Hesapsız denerken veriler yalnızca bu cihazda tutulur. Sonra hesap açarsan hiçbiri kaybolmaz.</p>
+            <p className="small-text muted">Denerken kayıtların sadece bu cihazda tutulur. Hesap açtığında hepsi hesabına aktarılır.</p>
           </div>
         )}
         <div className="login-extras">
