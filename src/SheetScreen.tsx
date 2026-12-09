@@ -23,9 +23,6 @@ interface Vis {
   pdf: Record<string, boolean>
 }
 
-// Fare ile kullanılan cihaz (bilgisayar): ipucunda "tıklayıp basılı tut" denir
-const finePointer = typeof matchMedia !== 'undefined' && matchMedia('(hover: hover) and (pointer: fine)').matches
-
 export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: string | null }) {
   const sheet = useLiveQuery(() => db.sheets.get(sheetId), [sheetId])
   const unit = useLiveQuery(async () => (sheet ? db.units.get(sheet.unit_id) : undefined), [sheet?.unit_id])
@@ -270,7 +267,7 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
           </button>
         </footer>
       )}
-      {!ro && !addMode && !drawing && pins.length === 0 && <div className="first-hint">İpucu: {finePointer ? 'plana tıklayıp basılı tutarak' : 'plana uzun basarak'} da eksik ekleyebilirsin.</div>}
+      {!ro && !addMode && !drawing && pins.length === 0 && <div className="first-hint">İpucu: plana uzun basarak da eksik ekleyebilirsin.</div>}
 
       {sel && <PinSheet key={sel.id} pin={sel} readOnly={ro} place={`${unit?.name ?? ''} · ${sheet.code}`} onClose={() => setSelId(null)} />}
 
