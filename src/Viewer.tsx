@@ -67,7 +67,15 @@ function Shape({ m, pw, ph, hit, selected }: ShapeProps) {
   const P = m.pts.map((v, i) => (i % 2 === 0 ? v * pw : v * ph))
   const fs = (m.size ?? 0.01) * pw
   const da = dashArray(m.dash, m.width)?.join(' ')
-  const base = { stroke: m.color, strokeWidth: m.width, fill: 'none', vectorEffect: 'non-scaling-stroke' as const, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, strokeDasharray: da }
+  const base = {
+    stroke: m.color,
+    strokeWidth: m.width,
+    fill: 'none',
+    vectorEffect: 'non-scaling-stroke' as const,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    strokeDasharray: da,
+  }
   const draw = (c: typeof base & { pointerEvents?: 'stroke' | 'all' }, ghost = false) => {
     const pe = c.pointerEvents
     switch (m.kind) {
@@ -103,7 +111,16 @@ function Shape({ m, pw, ph, hit, selected }: ShapeProps) {
         const tw = textWidth(m.text ?? '', fs) + fs
         return (
           <g pointerEvents={pe ? 'all' : undefined}>
-            <rect x={P[0] - tw / 2} y={P[1] - fs * 0.8} width={tw} height={fs * 1.6} rx={fs * 0.25} fill={ghost ? 'transparent' : 'rgba(255,255,255,0.9)'} stroke={ghost ? 'transparent' : m.color} strokeWidth={fs * 0.12} />
+            <rect
+              x={P[0] - tw / 2}
+              y={P[1] - fs * 0.8}
+              width={tw}
+              height={fs * 1.6}
+              rx={fs * 0.25}
+              fill={ghost ? 'transparent' : 'rgba(255,255,255,0.9)'}
+              stroke={ghost ? 'transparent' : m.color}
+              strokeWidth={fs * 0.12}
+            />
             {!ghost && (
               <text x={P[0]} y={P[1] + fs * 0.05} fontSize={fs} fill={m.color} fontWeight={800} fontFamily="system-ui, sans-serif" textAnchor="middle" dominantBaseline="middle">
                 {m.text}
@@ -114,7 +131,19 @@ function Shape({ m, pw, ph, hit, selected }: ShapeProps) {
       }
       default:
         return (
-          <text x={P[0]} y={P[1]} fontSize={fs} fill={ghost ? 'transparent' : m.color} fontWeight={700} fontFamily="system-ui, sans-serif" stroke={ghost ? 'transparent' : '#fff'} strokeWidth={fs * 0.18} paintOrder="stroke" dominantBaseline="middle" pointerEvents={pe ? 'all' : undefined}>
+          <text
+            x={P[0]}
+            y={P[1]}
+            fontSize={fs}
+            fill={ghost ? 'transparent' : m.color}
+            fontWeight={700}
+            fontFamily="system-ui, sans-serif"
+            stroke={ghost ? 'transparent' : '#fff'}
+            strokeWidth={fs * 0.18}
+            paintOrder="stroke"
+            dominantBaseline="middle"
+            pointerEvents={pe ? 'all' : undefined}
+          >
             {m.text}
           </text>
         )
@@ -128,7 +157,18 @@ function Shape({ m, pw, ph, hit, selected }: ShapeProps) {
       {draw(base)}
       {hit && draw({ ...base, stroke: 'transparent', strokeWidth: 26, pointerEvents: 'stroke' }, true)}
       {sel && (
-        <rect x={sel[0] - pad} y={sel[1] - pad} width={sel[2] + 2 * pad} height={sel[3] + 2 * pad} fill="rgba(29,78,216,0.06)" stroke="#1d4ed8" strokeWidth={2} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" pointerEvents="none" />
+        <rect
+          x={sel[0] - pad}
+          y={sel[1] - pad}
+          width={sel[2] + 2 * pad}
+          height={sel[3] + 2 * pad}
+          fill="rgba(29,78,216,0.06)"
+          stroke="#1d4ed8"
+          strokeWidth={2}
+          strokeDasharray="6 4"
+          vectorEffect="non-scaling-stroke"
+          pointerEvents="none"
+        />
       )}
     </g>
   )
@@ -486,6 +526,8 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
   const onPointerDown = (e: React.PointerEvent) => {
     const M = m.current
     if (!M.ready) return
+    // Farede yalnızca sol tuş sürükler/basılı tutar; sağ tık ayrı (eksik ekler)
+    if (e.pointerType === 'mouse' && e.button !== 0) return
     const p = rel(e)
     try {
       wrap.current?.setPointerCapture(e.pointerId)
@@ -687,11 +729,33 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
       onPointerCancel={(e) => endPointer(e, true)}
       onLostPointerCapture={(e) => endPointer(e, true)}
       onDoubleClick={onDoubleClick}
-      onContextMenu={(e) => e.preventDefault()}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        // Bilgisayarda sağ tık: tıklanan yere eksik ekle (telefondaki uzun basışın karşılığı)
+        const M = m.current
+        if (!M.ready || propsRef.current.tool || (e.nativeEvent as PointerEvent).pointerType === 'touch') return
+        if ((e.target as HTMLElement).closest('[data-pin-id]')) return
+        const r = wrap.current!.getBoundingClientRect()
+        const x = (e.clientX - r.left - M.tx) / (M.pw * M.s)
+        const y = (e.clientY - r.top - M.ty) / (M.ph * M.s)
+        if (x >= 0 && x <= 1 && y >= 0 && y <= 1) propsRef.current.onAddPin(x, y)
+      }}
       data-testid="viewer"
     >
-      <canvas ref={(el) => { canvases.current[0] = el }} className="viewer-canvas" style={{ display: 'none' }} />
-      <canvas ref={(el) => { canvases.current[1] = el }} className="viewer-canvas" style={{ display: 'none' }} />
+      <canvas
+        ref={(el) => {
+          canvases.current[0] = el
+        }}
+        className="viewer-canvas"
+        style={{ display: 'none' }}
+      />
+      <canvas
+        ref={(el) => {
+          canvases.current[1] = el
+        }}
+        className="viewer-canvas"
+        style={{ display: 'none' }}
+      />
       {pageSize && (
         <svg
           ref={svgRef}
@@ -712,19 +776,17 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
             />
           ))}
           {draft && props.tool && props.tool.kind !== 'eraser' && props.tool.kind !== 'select' && (
-            <Shape m={{ kind: draft.kind, pts: draft.pts, color: props.tool.color, width: props.tool.width, dash: props.tool.dash, size: 16 / (pageSize.pw * m.current.s) }} pw={pageSize.pw} ph={pageSize.ph} />
+            <Shape
+              m={{ kind: draft.kind, pts: draft.pts, color: props.tool.color, width: props.tool.width, dash: props.tool.dash, size: 16 / (pageSize.pw * m.current.s) }}
+              pw={pageSize.pw}
+              ph={pageSize.ph}
+            />
           )}
         </svg>
       )}
       <div className="pins-layer" ref={pinsLayer}>
         {props.pins.map((p) => (
-          <div
-            key={p.id}
-            data-pin-id={p.id}
-            data-x={p.x}
-            data-y={p.y}
-            className={`pin st-${p.status}${p.id === props.selectedId ? ' sel' : ''}`}
-          >
+          <div key={p.id} data-pin-id={p.id} data-x={p.x} data-y={p.y} className={`pin st-${p.status}${p.id === props.selectedId ? ' sel' : ''}`}>
             <span>{p.pin_no}</span>
           </div>
         ))}
