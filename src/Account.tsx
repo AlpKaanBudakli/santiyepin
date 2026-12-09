@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useEffect, useState } from 'react'
 import { changeUsername, signOut, supabase, syncNow, useSync } from './sync'
 import { CloudButton, toSignup } from './Shell'
+import { DeleteAccountSheet } from './DeleteAccount'
 
 export function SyncBadge() {
   return <CloudButton />
@@ -35,6 +36,7 @@ export function OldSyncBadge() {
 
 export function AccountSheet({ onClose }: { onClose: () => void }) {
   const s = useSync()
+  const [del, setDel] = useState(false)
   if (!s.session)
     return createPortal(
       <div className="sheet-back" onClick={onClose}>
@@ -112,7 +114,13 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
         >
           Çıkış yap
         </button>
+        <div className="danger-row">
+          <button className="link-btn danger-link" onClick={() => setDel(true)} data-testid="delete-account-open">
+            Hesabı sil
+          </button>
+        </div>
       </div>
+      {del && <DeleteAccountSheet onClose={() => setDel(false)} />}
     </div>,
     document.body,
   )

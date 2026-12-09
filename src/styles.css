@@ -1371,3 +1371,10 @@ body { -webkit-font-smoothing: antialiased; }
 .qa-star { min-width: 36px; min-height: 36px; }
 .pe-err { margin: 0; padding: 8px 12px; background: var(--surface); }
 .calc-copy { min-height: 34px; padding-left: 12px; padding-right: 12px; }
+
+/* Hesap silme */
+.stack { display: flex; flex-direction: column; gap: 10px; }
+.stack > p { margin: 0; }
+.plain-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.danger-link { color: var(--red, #c0392b); align-self: center; margin-top: 6px; min-height: 36px; }
+.danger-row { display: flex; justify-content: center; width: 100%; flex-basis: 100%; margin-top: 4px; }

@@ -49,7 +49,19 @@ export function Login() {
   const [userOk, setUserOk] = useState<boolean | null>(null)
   const [rem, setRem] = useState(true)
   const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  // Hesap silindikten sonra giriş ekranında bir kez gösterilen bilgi
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(() => {
+    try {
+      const f = sessionStorage.getItem('sp:flash')
+      if (f) {
+        sessionStorage.removeItem('sp:flash')
+        return { ok: true, text: f }
+      }
+    } catch {
+      /* yok say */
+    }
+    return null
+  })
   // E-postaya giden 6 haneli kod: kayıt doğrulama ya da şifre sıfırlama
   const [codeFor, setCodeFor] = useState<{
     email: string
