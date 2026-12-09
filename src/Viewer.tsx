@@ -729,17 +729,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(props, ref
       onPointerCancel={(e) => endPointer(e, true)}
       onLostPointerCapture={(e) => endPointer(e, true)}
       onDoubleClick={onDoubleClick}
-      onContextMenu={(e) => {
-        e.preventDefault()
-        // Bilgisayarda sağ tık: tıklanan yere eksik ekle (telefondaki uzun basışın karşılığı)
-        const M = m.current
-        if (!M.ready || propsRef.current.tool || (e.nativeEvent as PointerEvent).pointerType === 'touch') return
-        if ((e.target as HTMLElement).closest('[data-pin-id]')) return
-        const r = wrap.current!.getBoundingClientRect()
-        const x = (e.clientX - r.left - M.tx) / (M.pw * M.s)
-        const y = (e.clientY - r.top - M.ty) / (M.ph * M.s)
-        if (x >= 0 && x <= 1 && y >= 0 && y <= 1) propsRef.current.onAddPin(x, y)
-      }}
+      onContextMenu={(e) => e.preventDefault()}
       data-testid="viewer"
     >
       <canvas
