@@ -14,16 +14,35 @@ startSync()
 startBackClose()
 // Tarayıcıdan, yer darlığında bile cihazdaki kayıtları (henüz gönderilmemiş eksikler, fotoğraflar) silmemesini iste
 void navigator.storage?.persist?.().catch(() => undefined)
-// Klavyede Esc: en üstteki alttan açılan pencereyi kapat (boşluğa dokunmakla aynı)
+// Klavyede Esc (bilgisayar): önce açık olanı kapatır, kapatacak bir şey yoksa ekrandaki ← gibi geri gider
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.defaultPrevented) return
-  if (document.querySelector('.row-menu, .side-pop, [data-menu-open]')) return // önce açık menü kapansın
+  // Açık menü kendi kapanır; tanıtım ve fotoğraf düzenleyici Esc'le kapanmaz/kendisi yönetir
+  if (document.querySelector('.row-menu, .side-pop, [data-menu-open], .tour, .photo-editor')) return
+  const lightbox = document.querySelector<HTMLElement>('.lightbox')
+  if (lightbox) {
+    e.preventDefault()
+    lightbox.click()
+    return
+  }
   const backs = document.querySelectorAll<HTMLElement>('.sheet-back')
   const top = backs[backs.length - 1]
   if (top) {
     e.preventDefault()
     top.click()
+    return
   }
+  const a = document.activeElement as HTMLElement | null
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) {
+    a.blur()
+    return
+  }
+  // Diğer dinleyiciler (hesap makinesi: temizle, plan: ekleme/çizim modundan çık) Esc'i kullanmadıysa geri git
+  setTimeout(() => {
+    if (e.defaultPrevented) return
+    const back = [...document.querySelectorAll<HTMLElement>('[aria-label="Geri"]')].find((el) => el.offsetParent !== null)
+    back?.click()
+  }, 0)
 })
 
 createRoot(document.getElementById('root')!).render(

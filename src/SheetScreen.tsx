@@ -46,6 +46,18 @@ export function SheetScreen({ sheetId, pinId }: { sheetId: string; pinId?: strin
   const [vis, setVisState] = useState<Vis>(() => loadPref<Vis>('vis:' + sheetId, { pins: true, layers: {}, pdf: {} }))
   const [pdfLayers, setPdfLayers] = useState<PdfLayer[]>([])
   const [drawing, setDrawing] = useState(false)
+  // Esc: önce eksik ekleme / çizim modundan çık (geri gitme)
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !(addMode || drawing)) return
+      if (document.querySelector('.sheet-back')) return
+      e.preventDefault()
+      setAddMode(false)
+      setDrawing(false)
+    }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [addMode, drawing])
   const [tool, setTool] = useState<DrawTool>(() => loadPref<DrawTool>('tool', { kind: 'pen', color: MARK_COLORS[0], width: 3 }))
   const [activeLayer, setActiveLayer] = useState<string | null>(null)
   type Act = { t: 'create'; id: string } | { t: 'update'; id: string; before: Partial<Markup> } | { t: 'delete'; id: string }
